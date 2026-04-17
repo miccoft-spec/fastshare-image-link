@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { LayoutDashboard, Receipt, FolderOpen, FileText, Menu } from "lucide-react";
+import { LayoutDashboard, Receipt, Building2, FileText, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 
 const NAV_ITEMS = [
-  { href: "/", label: "المشاريع", labelEn: "Projects", icon: FolderOpen },
+  { href: "/", label: "الشركات", labelEn: "Companies", icon: Building2 },
   { href: "/dashboard", label: "لوحة التحكم", labelEn: "Dashboard", icon: LayoutDashboard },
   { href: "/invoices", label: "كل الفواتير", labelEn: "All Invoices", icon: Receipt },
 ];

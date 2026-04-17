@@ -5,7 +5,6 @@ import { useToast } from "@/hooks/use-toast";
 import { invoiceStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   UploadCloud, Loader2, File, AlertCircle, ChevronLeft, ChevronRight,
@@ -89,10 +88,10 @@ export default function ProjectDetail() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <AlertCircle className="h-12 w-12 text-muted-foreground mb-4" />
-        <h2 className="text-xl font-semibold mb-2">المشروع غير موجود</h2>
+        <h2 className="text-xl font-semibold mb-2">الشركة غير موجودة</h2>
         <Button variant="outline" onClick={() => setLocation("/")}>
           <ArrowLeft className="h-4 w-4 mr-2" />
-          العودة للمشاريع
+          العودة للشركات
         </Button>
       </div>
     );
@@ -108,7 +107,7 @@ export default function ProjectDetail() {
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" onClick={() => setLocation("/")} className="h-8 px-2 text-muted-foreground">
             <ArrowLeft className="h-4 w-4 mr-1" />
-            المشاريع
+            الشركات
           </Button>
           <span className="text-muted-foreground">/</span>
           <div className="flex items-center gap-2">
@@ -277,7 +276,7 @@ export default function ProjectDetail() {
                 <div className="flex flex-col items-center py-8 text-center text-muted-foreground gap-2">
                   <AlertCircle className="h-7 w-7 text-slate-300" />
                   <p className="text-sm">لا توجد فواتير بعد</p>
-                  <p className="text-xs">ارفع أول فاتورة لهذا المشروع</p>
+                  <p className="text-xs">ارفع أول فاتورة لهذه الشركة</p>
                 </div>
               )}
             </CardContent>

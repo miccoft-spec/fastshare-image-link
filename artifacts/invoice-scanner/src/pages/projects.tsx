@@ -8,11 +8,10 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, FolderOpen, Trash2, ChevronRight, Receipt, FileText } from "lucide-react";
+import { Plus, Building2, Trash2, ChevronRight, Receipt } from "lucide-react";
 import { Loader2 } from "lucide-react";
 
 const PRESET_COLORS = [
@@ -44,14 +43,14 @@ export default function Projects() {
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListProjectsQueryKey() });
-          toast({ title: "تم إنشاء المشروع", description: `تم إنشاء "${newName}" بنجاح.` });
+          toast({ title: "تم إنشاء الشركة", description: `تم إنشاء "${newName}" بنجاح.` });
           setShowCreate(false);
           setNewName("");
           setNewDesc("");
           setNewColor(PRESET_COLORS[0]);
         },
         onError: () => {
-          toast({ title: "خطأ", description: "فشل إنشاء المشروع.", variant: "destructive" });
+          toast({ title: "خطأ", description: "فشل إنشاء الشركة.", variant: "destructive" });
         },
       }
     );
@@ -66,7 +65,7 @@ export default function Projects() {
           toast({ title: "تم الحذف", description: `تم حذف "${name}".` });
         },
         onError: () => {
-          toast({ title: "خطأ", description: "فشل حذف المشروع.", variant: "destructive" });
+          toast({ title: "خطأ", description: "فشل حذف الشركة.", variant: "destructive" });
         },
       }
     );
@@ -76,12 +75,12 @@ export default function Projects() {
     <div className="space-y-6 max-w-5xl mx-auto">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">المشاريع</h1>
-          <p className="text-muted-foreground mt-1">كل مشروع له ملف فواتير مستقل بترقيم خاص</p>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">الشركات</h1>
+          <p className="text-muted-foreground mt-1">كل شركة لها ملف فواتير مستقل بترقيم خاص لكل سنة</p>
         </div>
         <Button onClick={() => setShowCreate(true)} data-testid="button-create-project">
           <Plus className="h-4 w-4 mr-2" />
-          مشروع جديد
+          شركة جديدة
         </Button>
       </div>
 
@@ -107,7 +106,7 @@ export default function Projects() {
                       className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
                       style={{ backgroundColor: project.color + "20", border: `2px solid ${project.color}40` }}
                     >
-                      <FolderOpen className="h-5 w-5" style={{ color: project.color }} />
+                      <Building2 className="h-5 w-5" style={{ color: project.color }} />
                     </div>
                     <div>
                       <CardTitle className="text-base leading-tight" dir="auto">
@@ -134,9 +133,9 @@ export default function Projects() {
                     </AlertDialogTrigger>
                     <AlertDialogContent onClick={(e) => e.stopPropagation()}>
                       <AlertDialogHeader>
-                        <AlertDialogTitle>حذف المشروع</AlertDialogTitle>
+                        <AlertDialogTitle>حذف الشركة</AlertDialogTitle>
                         <AlertDialogDescription>
-                          هل تريد حذف مشروع "{project.name}"؟ ستبقى الفواتير المرتبطة به ولن تُحذف.
+                          هل تريد حذف "{project.name}"؟ ستبقى الفواتير المرتبطة بها ولن تُحذف.
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
@@ -173,29 +172,29 @@ export default function Projects() {
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <div className="p-4 bg-muted rounded-full mb-4">
-              <FolderOpen className="h-10 w-10 text-muted-foreground" />
+              <Building2 className="h-10 w-10 text-muted-foreground" />
             </div>
-            <h3 className="text-lg font-semibold mb-2">لا توجد مشاريع بعد</h3>
+            <h3 className="text-lg font-semibold mb-2">لا توجد شركات بعد</h3>
             <p className="text-muted-foreground text-sm mb-6 max-w-sm">
-              أنشئ مشروعاً لكل شركة أو جهة — كل مشروع له ملف فواتير مستقل وترقيم خاص.
+              أنشئ شركة لكل جهة — كل شركة لها ملف فواتير مستقل وترقيم خاص لكل سنة.
             </p>
             <Button onClick={() => setShowCreate(true)}>
               <Plus className="h-4 w-4 mr-2" />
-              أنشئ مشروعك الأول
+              أنشئ شركتك الأولى
             </Button>
           </CardContent>
         </Card>
       )}
 
-      {/* Create Project Dialog */}
+      {/* Create Company Dialog */}
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
         <DialogContent className="sm:max-w-md" dir="rtl">
           <DialogHeader>
-            <DialogTitle>مشروع جديد</DialogTitle>
+            <DialogTitle>شركة جديدة</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="project-name">اسم المشروع / الشركة *</Label>
+              <Label htmlFor="project-name">اسم الشركة *</Label>
               <Input
                 id="project-name"
                 value={newName}
@@ -212,13 +211,13 @@ export default function Projects() {
                 id="project-desc"
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
-                placeholder="وصف مختصر للمشروع"
+                placeholder="وصف مختصر للشركة"
                 dir="auto"
                 rows={2}
               />
             </div>
             <div className="space-y-1.5">
-              <Label>لون المشروع</Label>
+              <Label>لون الشركة</Label>
               <div className="flex gap-2 flex-wrap">
                 {PRESET_COLORS.map((c) => (
                   <button

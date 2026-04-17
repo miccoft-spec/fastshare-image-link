@@ -30,11 +30,11 @@ export function EditProjectDialog({ project }: { project: Project }) {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListProjectsQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetProjectQueryKey(project.id) });
-          toast({ title: "تم التحديث", description: "تم حفظ تغييرات المشروع." });
+          toast({ title: "تم التحديث", description: "تم حفظ تغييرات الشركة." });
           setOpen(false);
         },
         onError: () => {
-          toast({ title: "خطأ", description: "فشل تحديث المشروع.", variant: "destructive" });
+          toast({ title: "خطأ", description: "فشل تحديث الشركة.", variant: "destructive" });
         },
       }
     );
@@ -49,16 +49,16 @@ export function EditProjectDialog({ project }: { project: Project }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md" dir="rtl">
           <DialogHeader>
-            <DialogTitle>تعديل المشروع</DialogTitle>
+            <DialogTitle>تعديل الشركة</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label>اسم المشروع *</Label>
+              <Label>اسم الشركة *</Label>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 dir="auto"
-                placeholder="اسم المشروع"
+                placeholder="اسم الشركة"
               />
             </div>
             <div className="space-y-1.5">

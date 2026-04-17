@@ -1,53 +1,136 @@
 import { useState } from "react";
 import { useParams, useLocation, Link } from "wouter";
-import { useListInvoices, useGetProject, getListInvoicesQueryKey, getGetProjectQueryKey } from "@workspace/api-client-react";
+import { useListInvoices, useGetProject, getListInvoicesQueryKey, getGetProjectQueryKey, listInvoices } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import * as XLSX from "xlsx";
+
+const CURRENT_YEAR = new Date().getFullYear();
+const YEAR_OPTIONS = Array.from({ length: CURRENT_YEAR - 2019 }, (_, i) => CURRENT_YEAR - i);
 
 export default function ProjectInvoices() {
   const params = useParams<{ id: string }>();
   const projectId = Number(params.id);
   const [, setLocation] = useLocation();
+  const { toast } = useToast();
+
   const [page, setPage] = useState(1);
   const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [yearFilter, setYearFilter] = useState<string>("all");
+  const [exporting, setExporting] = useState(false);
   const LIMIT = 20;
+
+  const selectedYear = yearFilter === "all" ? undefined : Number(yearFilter);
+  const selectedType = typeFilter === "all" ? undefined : (typeFilter as "shop" | "itemized");
 
   const { data: project } = useGetProject(
     projectId,
     { query: { queryKey: getGetProjectQueryKey(projectId) } }
   );
 
+  const queryParams = {
+    projectId,
+    page,
+    limit: LIMIT,
+    year: selectedYear,
+    type: selectedType,
+  };
+
   const { data, isLoading } = useListInvoices(
-    { projectId, page, limit: LIMIT, type: typeFilter === "all" ? undefined : (typeFilter as "shop" | "itemized") },
-    {
-      query: {
-        queryKey: getListInvoicesQueryKey({ projectId, page, limit: LIMIT, type: typeFilter === "all" ? undefined : (typeFilter as "shop" | "itemized") }),
-      },
-    }
+    queryParams,
+    { query: { queryKey: getListInvoicesQueryKey(queryParams) } }
   );
 
   const totalPages = data ? Math.ceil(data.total / LIMIT) : 1;
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const allData = await listInvoices({
+        projectId,
+        year: selectedYear,
+        type: selectedType,
+        page: 1,
+        limit: 9999,
+      });
+
+      const rows = (allData.invoices ?? []).map((inv) => ({
+        "رقم الفاتورة": inv.internalNumber,
+        "التاريخ": inv.date ?? "",
+        "المورد": inv.supplier,
+        "الرقم الضريبي (TRN)": (inv as { trn?: string }).trn ?? "",
+        "ضريبة القيمة المضافة": inv.vat,
+        "الإجمالي": inv.total,
+        "العملة": inv.currency,
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows, { skipHeader: false });
+      ws["!cols"] = [
+        { wch: 20 }, { wch: 14 }, { wch: 30 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 8 },
+      ];
+
+      const wb = XLSX.utils.book_new();
+      const sheetName = yearFilter !== "all" ? `فواتير ${yearFilter}` : "كل الفواتير";
+      XLSX.utils.book_append_sheet(wb, ws, sheetName);
+
+      const companyName = project?.name ?? "شركة";
+      const yearLabel = yearFilter !== "all" ? `_${yearFilter}` : "";
+      const fileName = `${companyName}${yearLabel}_فواتير.xlsx`;
+      XLSX.writeFile(wb, fileName);
+
+      toast({ title: "تم التصدير", description: `تم تصدير ${rows.length} فاتورة بنجاح.` });
+    } catch {
+      toast({ title: "خطأ في التصدير", variant: "destructive" });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setLocation(`/projects/${projectId}`)} className="h-8 px-2 text-muted-foreground">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setLocation(`/projects/${projectId}`)}
+            className="h-8 px-2 text-muted-foreground"
+          >
             <ArrowLeft className="h-4 w-4 mr-1" />
-            {project?.name ?? "المشروع"}
+            {project?.name ?? "الشركة"}
           </Button>
           <span className="text-muted-foreground">/</span>
           <h1 className="text-xl font-bold">الفواتير</h1>
         </div>
-        <div className="flex items-center gap-2">
+
+        {/* Filters + Export */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Year filter */}
+          <Select
+            value={yearFilter}
+            onValueChange={(v) => { setYearFilter(v); setPage(1); }}
+          >
+            <SelectTrigger className="w-28 h-8 text-sm">
+              <SelectValue placeholder="السنة" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">كل السنوات</SelectItem>
+              {YEAR_OPTIONS.map((y) => (
+                <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Type filter */}
           <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); setPage(1); }}>
-            <SelectTrigger className="w-36 h-8 text-sm">
+            <SelectTrigger className="w-32 h-8 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -56,13 +139,35 @@ export default function ProjectInvoices() {
               <SelectItem value="itemized">مفصّلة</SelectItem>
             </SelectContent>
           </Select>
+
+          {/* Excel export */}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleExport}
+            disabled={exporting || !data?.invoices?.length}
+            className="h-8 gap-1.5"
+            data-testid="button-export-excel"
+          >
+            {exporting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            تصدير Excel
+          </Button>
         </div>
       </div>
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">
+          <CardTitle className="text-base flex items-center gap-2">
             {data ? `${data.total} فاتورة` : "الفواتير"}
+            {yearFilter !== "all" && (
+              <Badge variant="secondary" className="text-xs font-mono">
+                {yearFilter}
+              </Badge>
+            )}
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
@@ -75,12 +180,13 @@ export default function ProjectInvoices() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>الرقم الداخلي</TableHead>
-                    <TableHead>المورد</TableHead>
-                    <TableHead>التاريخ</TableHead>
-                    <TableHead>النوع</TableHead>
-                    <TableHead>الضريبة</TableHead>
-                    <TableHead className="text-right">الإجمالي</TableHead>
+                    <TableHead className="font-semibold">رقم الفاتورة</TableHead>
+                    <TableHead className="font-semibold">المورد</TableHead>
+                    <TableHead className="font-semibold">التاريخ</TableHead>
+                    <TableHead className="font-semibold">السنة</TableHead>
+                    <TableHead className="font-semibold">النوع</TableHead>
+                    <TableHead className="font-semibold">الضريبة</TableHead>
+                    <TableHead className="text-right font-semibold">الإجمالي</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -90,13 +196,25 @@ export default function ProjectInvoices() {
                       className="cursor-pointer hover:bg-muted/50"
                       onClick={() => setLocation(`/invoices/${inv.id}`)}
                     >
-                      <TableCell className="font-mono text-xs">{inv.internalNumber}</TableCell>
+                      <TableCell className="font-mono text-xs text-primary font-medium">
+                        {inv.internalNumber}
+                      </TableCell>
                       <TableCell className="font-medium" dir="auto">{inv.supplier}</TableCell>
                       <TableCell className="text-muted-foreground">{inv.date || "—"}</TableCell>
                       <TableCell>
-                        <Badge variant={inv.type === "itemized" ? "default" : "secondary"} className="text-xs gap-1">
-                          {inv.type === "itemized" ? <List className="h-3 w-3" /> : <ShoppingBag className="h-3 w-3" />}
-                          {inv.type === "itemized" ? "مفصّلة" : "إيصال"}
+                        <Badge variant="outline" className="text-xs font-mono">
+                          {inv.year}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={inv.type === "itemized" ? "default" : "secondary"}
+                          className="text-xs gap-1"
+                        >
+                          {inv.type === "itemized"
+                            ? <><List className="h-3 w-3" /> مفصّلة</>
+                            : <><ShoppingBag className="h-3 w-3" /> إيصال</>
+                          }
                         </Badge>
                       </TableCell>
                       <TableCell className="tabular-nums">{inv.vat.toFixed(2)}</TableCell>
@@ -110,7 +228,11 @@ export default function ProjectInvoices() {
             </div>
           ) : (
             <div className="py-12 text-center text-muted-foreground">
-              <p>لا توجد فواتير لهذا المشروع بعد</p>
+              <p>
+                {yearFilter !== "all"
+                  ? `لا توجد فواتير لسنة ${yearFilter}`
+                  : "لا توجد فواتير لهذه الشركة بعد"}
+              </p>
             </div>
           )}
 
@@ -118,13 +240,23 @@ export default function ProjectInvoices() {
           {totalPages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t">
               <p className="text-sm text-muted-foreground">
-                صفحة {page} من {totalPages}
+                صفحة {page} من {totalPages} • إجمالي {data?.total} فاتورة
               </p>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page === 1}
+                >
                   <ChevronRight className="h-4 w-4" />
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page === totalPages}
+                >
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
               </div>
