@@ -219,6 +219,11 @@ paths:
           schema:
             type: string
             enum: [shop, itemized]
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [expenses, sales]
         - name: page
           in: query
           schema:
@@ -507,6 +512,10 @@ components:
           enum: [shop, itemized]
         year:
           type: integer
+        category:
+          type: string
+          enum: [expenses, sales]
+          nullable: true
         confidenceScore:
           type: number
           nullable: true
@@ -646,6 +655,10 @@ components:
           enum: [shop, itemized]
         year:
           type: integer
+        category:
+          type: string
+          enum: [expenses, sales]
+          nullable: true
         confidenceScore:
           type: number
           nullable: true
@@ -685,6 +698,10 @@ components:
         type:
           type: string
           enum: [shop, itemized]
+        category:
+          type: string
+          enum: [expenses, sales]
+          nullable: true
         items:
           type: array
           items:

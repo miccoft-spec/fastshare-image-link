@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   UploadCloud, Loader2, File, AlertCircle, ChevronLeft, ChevronRight,
-  Receipt, TrendingUp, ShoppingBag, List, ArrowLeft,
+  Receipt, TrendingUp, ShoppingBag, List, ArrowLeft, BarChart3,
 } from "lucide-react";
 import { EditProjectDialog } from "@/components/edit-project-dialog";
 
@@ -122,6 +122,12 @@ export default function ProjectDetail() {
         </div>
         <div className="flex items-center gap-2">
           <EditProjectDialog project={project} />
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/projects/${projectId}/report`}>
+              <BarChart3 className="h-4 w-4 mr-2" />
+              التقرير
+            </Link>
+          </Button>
           <Button asChild variant="outline" size="sm">
             <Link href={`/projects/${projectId}/invoices`}>
               <Receipt className="h-4 w-4 mr-2" />

@@ -20,7 +20,8 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Loader2, Plus, Trash2, CheckCircle2, AlertTriangle, Info, ShoppingBag, List, ArrowLeft } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Loader2, Plus, Trash2, CheckCircle2, AlertTriangle, Info, ShoppingBag, List, ArrowLeft, TrendingUp, TrendingDown } from "lucide-react";
 
 const invoiceItemSchema = z.object({
   itemName: z.string().min(1, "Item name is required"),
@@ -39,6 +40,7 @@ const formSchema = z.object({
   currency: z.string().min(1, "Currency is required"),
   type: z.enum(["shop", "itemized"]),
   year: z.coerce.number().int().min(1900).max(2100),
+  category: z.enum(["expenses", "sales"]).nullable().optional(),
   items: z.array(invoiceItemSchema).optional(),
 });
 
@@ -104,6 +106,7 @@ export default function Analyze() {
       currency: "AED",
       type: "shop",
       year: new Date().getFullYear(),
+      category: null,
       items: [],
     },
   });
@@ -130,6 +133,7 @@ export default function Analyze() {
         currency: analyzedData.currency || "AED",
         type: analyzedData.type as CreateInvoiceBodyType,
         year: parseInt(yearStr, 10) || new Date().getFullYear(),
+        category: null,
         items: analyzedData.items || [],
       });
     }
@@ -142,6 +146,7 @@ export default function Analyze() {
       projectId: projectId ?? null,
       confidenceScore: analyzedData?.confidenceScore || 0,
       type: values.type as CreateInvoiceBodyType,
+      category: values.category ?? null,
       items: values.type === "itemized" ? values.items || [] : [],
     };
 
@@ -285,6 +290,69 @@ export default function Analyze() {
                       )}
                     </button>
                   </div>
+                </CardContent>
+              </Card>
+
+              {/* Category: Expenses / Sales */}
+              <Card className="border-2">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    تصنيف الفاتورة
+                    <span className="text-xs font-normal text-muted-foreground">(مصاريف أو مبيعات)</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <FormField
+                    control={form.control}
+                    name="category"
+                    render={({ field }) => (
+                      <div className="grid grid-cols-3 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => field.onChange("expenses")}
+                          className={`flex items-center gap-3 p-4 rounded-lg border-2 transition-all text-right ${
+                            field.value === "expenses"
+                              ? "border-red-500 bg-red-50 text-red-700"
+                              : "border-border text-muted-foreground hover:border-red-300"
+                          }`}
+                        >
+                          <TrendingDown className="h-5 w-5 flex-shrink-0" />
+                          <div>
+                            <div className="font-semibold text-sm">مصاريف</div>
+                            <div className="text-xs opacity-70">Expenses</div>
+                          </div>
+                          {field.value === "expenses" && <CheckCircle2 className="h-4 w-4 mr-auto flex-shrink-0 text-red-600" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => field.onChange("sales")}
+                          className={`flex items-center gap-3 p-4 rounded-lg border-2 transition-all text-right ${
+                            field.value === "sales"
+                              ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                              : "border-border text-muted-foreground hover:border-emerald-300"
+                          }`}
+                        >
+                          <TrendingUp className="h-5 w-5 flex-shrink-0" />
+                          <div>
+                            <div className="font-semibold text-sm">مبيعات</div>
+                            <div className="text-xs opacity-70">Sales</div>
+                          </div>
+                          {field.value === "sales" && <CheckCircle2 className="h-4 w-4 mr-auto flex-shrink-0 text-emerald-600" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => field.onChange(null)}
+                          className={`flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-all text-right ${
+                            !field.value
+                              ? "border-slate-400 bg-slate-50 text-slate-600"
+                              : "border-border text-muted-foreground hover:border-slate-300"
+                          }`}
+                        >
+                          <div className="text-sm font-medium">بدون تصنيف</div>
+                        </button>
+                      </div>
+                    )}
+                  />
                 </CardContent>
               </Card>
 

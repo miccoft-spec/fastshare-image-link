@@ -7,6 +7,7 @@ import { Layout } from "@/components/layout";
 import Projects from "@/pages/projects";
 import ProjectDetail from "@/pages/project-detail";
 import ProjectInvoices from "@/pages/project-invoices";
+import ProjectReport from "@/pages/project-report";
 import Dashboard from "@/pages/dashboard";
 import Invoices from "@/pages/invoices";
 import InvoiceDetail from "@/pages/invoice-detail";
@@ -28,6 +29,7 @@ function Router() {
         <Route path="/" component={Projects} />
         <Route path="/projects/:id" component={ProjectDetail} />
         <Route path="/projects/:id/invoices" component={ProjectInvoices} />
+        <Route path="/projects/:id/report" component={ProjectReport} />
         <Route path="/dashboard" component={Dashboard} />
         <Route path="/invoices" component={Invoices} />
         <Route path="/invoices/:id" component={InvoiceDetail} />

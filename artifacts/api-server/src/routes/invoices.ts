@@ -328,12 +328,13 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  const { projectId, year, type, page = 1, limit = 20 } = queryResult.data;
+  const { projectId, year, type, category, page = 1, limit = 20 } = queryResult.data;
 
   const conditions = [];
   if (projectId) conditions.push(eq(invoicesTable.projectId, projectId));
   if (year) conditions.push(eq(invoicesTable.year, year));
   if (type) conditions.push(eq(invoicesTable.type, type as "shop" | "itemized"));
+  if (category) conditions.push(eq(invoicesTable.category, category));
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -386,6 +387,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
       currency: invoiceData.currency ?? "AED",
       type: invoiceData.type as "shop" | "itemized",
       year,
+      category: invoiceData.category ?? null,
       confidenceScore: invoiceData.confidenceScore != null ? String(invoiceData.confidenceScore) : null,
     })
     .returning();
@@ -462,6 +464,7 @@ router.put("/:id", async (req: Request, res: Response): Promise<void> => {
   if (updateData.vat !== undefined) updateValues.vat = String(updateData.vat);
   if (updateData.currency !== undefined) updateValues.currency = updateData.currency;
   if (updateData.type !== undefined) updateValues.type = updateData.type;
+  if (updateData.category !== undefined) updateValues.category = updateData.category;
 
   const [updated] = await db
     .update(invoicesTable)
@@ -528,6 +531,7 @@ function formatInvoice(invoice: typeof invoicesTable.$inferSelect) {
     currency: invoice.currency,
     type: invoice.type,
     year: invoice.year,
+    category: invoice.category ?? null,
     confidenceScore: invoice.confidenceScore != null ? Number(invoice.confidenceScore) : null,
     createdAt: invoice.createdAt.toISOString(),
   };

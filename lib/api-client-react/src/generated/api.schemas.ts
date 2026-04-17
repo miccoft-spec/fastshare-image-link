@@ -55,6 +55,15 @@ export const InvoiceType = {
   itemized: "itemized",
 } as const;
 
+export type InvoiceCategory =
+  | (typeof InvoiceCategory)[keyof typeof InvoiceCategory]
+  | null;
+
+export const InvoiceCategory = {
+  expenses: "expenses",
+  sales: "sales",
+} as const;
+
 export interface Invoice {
   id: number;
   projectId?: number | null;
@@ -68,6 +77,7 @@ export interface Invoice {
   currency: string;
   type: InvoiceType;
   year: number;
+  category?: InvoiceCategory;
   confidenceScore?: number | null;
   createdAt: string;
 }
@@ -122,6 +132,15 @@ export const CreateInvoiceBodyType = {
   itemized: "itemized",
 } as const;
 
+export type CreateInvoiceBodyCategory =
+  | (typeof CreateInvoiceBodyCategory)[keyof typeof CreateInvoiceBodyCategory]
+  | null;
+
+export const CreateInvoiceBodyCategory = {
+  expenses: "expenses",
+  sales: "sales",
+} as const;
+
 export interface CreateInvoiceBody {
   projectId?: number | null;
   supplier: string;
@@ -133,6 +152,7 @@ export interface CreateInvoiceBody {
   currency: string;
   type: CreateInvoiceBodyType;
   year: number;
+  category?: CreateInvoiceBodyCategory;
   confidenceScore?: number | null;
   items: CreateInvoiceItemBody[];
 }
@@ -145,6 +165,15 @@ export const UpdateInvoiceBodyType = {
   itemized: "itemized",
 } as const;
 
+export type UpdateInvoiceBodyCategory =
+  | (typeof UpdateInvoiceBodyCategory)[keyof typeof UpdateInvoiceBodyCategory]
+  | null;
+
+export const UpdateInvoiceBodyCategory = {
+  expenses: "expenses",
+  sales: "sales",
+} as const;
+
 export interface UpdateInvoiceBody {
   supplier?: string;
   trn?: string | null;
@@ -154,6 +183,7 @@ export interface UpdateInvoiceBody {
   vat?: number;
   currency?: string;
   type?: UpdateInvoiceBodyType;
+  category?: UpdateInvoiceBodyCategory;
   items?: CreateInvoiceItemBody[];
 }
 
@@ -187,6 +217,7 @@ export type ListInvoicesParams = {
   projectId?: number;
   year?: number;
   type?: ListInvoicesType;
+  category?: ListInvoicesCategory;
   page?: number;
   limit?: number;
 };
@@ -197,6 +228,14 @@ export type ListInvoicesType =
 export const ListInvoicesType = {
   shop: "shop",
   itemized: "itemized",
+} as const;
+
+export type ListInvoicesCategory =
+  (typeof ListInvoicesCategory)[keyof typeof ListInvoicesCategory];
+
+export const ListInvoicesCategory = {
+  expenses: "expenses",
+  sales: "sales",
 } as const;
 
 export type GetInvoiceStatsParams = {

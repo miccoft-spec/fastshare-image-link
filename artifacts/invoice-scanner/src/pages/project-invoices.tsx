@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2 } from "lucide-react";
+import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2, TrendingDown, TrendingUp } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import * as XLSX from "xlsx";
 
@@ -23,11 +23,13 @@ export default function ProjectInvoices() {
   const [page, setPage] = useState(1);
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [yearFilter, setYearFilter] = useState<string>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [exporting, setExporting] = useState(false);
   const LIMIT = 20;
 
   const selectedYear = yearFilter === "all" ? undefined : Number(yearFilter);
   const selectedType = typeFilter === "all" ? undefined : (typeFilter as "shop" | "itemized");
+  const selectedCategory = categoryFilter === "all" ? undefined : (categoryFilter as "expenses" | "sales");
 
   const { data: project } = useGetProject(
     projectId,
@@ -40,6 +42,7 @@ export default function ProjectInvoices() {
     limit: LIMIT,
     year: selectedYear,
     type: selectedType,
+    category: selectedCategory,
   };
 
   const { data, isLoading } = useListInvoices(
@@ -56,6 +59,7 @@ export default function ProjectInvoices() {
         projectId,
         year: selectedYear,
         type: selectedType,
+        category: selectedCategory,
         page: 1,
         limit: 9999,
       });
@@ -125,6 +129,22 @@ export default function ProjectInvoices() {
               {YEAR_OPTIONS.map((y) => (
                 <SelectItem key={y} value={String(y)}>{y}</SelectItem>
               ))}
+            </SelectContent>
+          </Select>
+
+          {/* Category filter */}
+          <Select value={categoryFilter} onValueChange={(v) => { setCategoryFilter(v); setPage(1); }}>
+            <SelectTrigger className="w-32 h-8 text-sm">
+              <SelectValue placeholder="التصنيف" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">كل التصنيفات</SelectItem>
+              <SelectItem value="expenses">
+                <span className="flex items-center gap-1.5"><TrendingDown className="h-3.5 w-3.5 text-red-500" /> مصاريف</span>
+              </SelectItem>
+              <SelectItem value="sales">
+                <span className="flex items-center gap-1.5"><TrendingUp className="h-3.5 w-3.5 text-emerald-500" /> مبيعات</span>
+              </SelectItem>
             </SelectContent>
           </Select>
 

@@ -150,6 +150,7 @@ export const ListInvoicesQueryParams = zod.object({
   projectId: zod.coerce.number().optional(),
   year: zod.coerce.number().optional(),
   type: zod.enum(["shop", "itemized"]).optional(),
+  category: zod.enum(["expenses", "sales"]).optional(),
   page: zod.coerce.number().default(listInvoicesQueryPageDefault),
   limit: zod.coerce.number().default(listInvoicesQueryLimitDefault),
 });
@@ -169,6 +170,7 @@ export const ListInvoicesResponse = zod.object({
       currency: zod.string(),
       type: zod.enum(["shop", "itemized"]),
       year: zod.number(),
+      category: zod.enum(["expenses", "sales"]).nullish(),
       confidenceScore: zod.number().nullish(),
       createdAt: zod.string(),
     }),
@@ -192,6 +194,7 @@ export const CreateInvoiceBody = zod.object({
   currency: zod.string(),
   type: zod.enum(["shop", "itemized"]),
   year: zod.number(),
+  category: zod.enum(["expenses", "sales"]).nullish(),
   confidenceScore: zod.number().nullish(),
   items: zod.array(
     zod.object({
@@ -246,6 +249,7 @@ export const GetInvoiceResponse = zod
     currency: zod.string(),
     type: zod.enum(["shop", "itemized"]),
     year: zod.number(),
+    category: zod.enum(["expenses", "sales"]).nullish(),
     confidenceScore: zod.number().nullish(),
     createdAt: zod.string(),
   })
@@ -280,6 +284,7 @@ export const UpdateInvoiceBody = zod.object({
   vat: zod.number().optional(),
   currency: zod.string().optional(),
   type: zod.enum(["shop", "itemized"]).optional(),
+  category: zod.enum(["expenses", "sales"]).nullish(),
   items: zod
     .array(
       zod.object({
@@ -305,6 +310,7 @@ export const UpdateInvoiceResponse = zod.object({
   currency: zod.string(),
   type: zod.enum(["shop", "itemized"]),
   year: zod.number(),
+  category: zod.enum(["expenses", "sales"]).nullish(),
   confidenceScore: zod.number().nullish(),
   createdAt: zod.string(),
 });
