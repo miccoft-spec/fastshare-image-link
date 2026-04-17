@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { useParams, useLocation, Link } from "wouter";
-import { useListInvoices, useGetProject, getListInvoicesQueryKey, getGetProjectQueryKey, listInvoices } from "@workspace/api-client-react";
+import { useListInvoices, useGetProject, useDeleteInvoice, getListInvoicesQueryKey, getGetProjectQueryKey, listInvoices } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2, TrendingDown, TrendingUp } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2, TrendingDown, TrendingUp, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useQueryClient } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -25,7 +27,11 @@ export default function ProjectInvoices() {
   const [yearFilter, setYearFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [exporting, setExporting] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
   const LIMIT = 20;
+
+  const queryClient = useQueryClient();
+  const deleteMutation = useDeleteInvoice();
 
   const selectedYear = yearFilter === "all" ? undefined : Number(yearFilter);
   const selectedType = typeFilter === "all" ? undefined : (typeFilter as "shop" | "itemized");
@@ -95,6 +101,23 @@ export default function ProjectInvoices() {
       setExporting(false);
     }
   };
+
+  const handleDelete = () => {
+    if (!deleteTargetId) return;
+    deleteMutation.mutate({ id: deleteTargetId }, {
+      onSuccess: () => {
+        toast({ title: "تم الحذف", description: "تم حذف الفاتورة بنجاح." });
+        queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey(queryParams) });
+        setDeleteTargetId(null);
+      },
+      onError: () => {
+        toast({ title: "خطأ", description: "فشل حذف الفاتورة.", variant: "destructive" });
+        setDeleteTargetId(null);
+      }
+    });
+  };
+
+  const deleteTarget = data?.invoices?.find((inv) => inv.id === deleteTargetId);
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
@@ -207,6 +230,7 @@ export default function ProjectInvoices() {
                     <TableHead className="font-semibold">النوع</TableHead>
                     <TableHead className="font-semibold">الضريبة</TableHead>
                     <TableHead className="text-right font-semibold">الإجمالي</TableHead>
+                    <TableHead className="w-12"></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -240,6 +264,16 @@ export default function ProjectInvoices() {
                       <TableCell className="tabular-nums">{inv.vat.toFixed(2)}</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">
                         {inv.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {inv.currency}
+                      </TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                          onClick={() => setDeleteTargetId(inv.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -284,6 +318,32 @@ export default function ProjectInvoices() {
           )}
         </CardContent>
       </Card>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={deleteTargetId !== null} onOpenChange={(open) => { if (!open) setDeleteTargetId(null); }}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>تأكيد الحذف</AlertDialogTitle>
+            <AlertDialogDescription>
+              هل أنت متأكد من حذف الفاتورة{" "}
+              <span className="font-mono font-semibold text-foreground">{deleteTarget?.internalNumber}</span>
+              ؟ لا يمكن التراجع عن هذا الإجراء.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-row-reverse gap-2 sm:justify-start">
+            <AlertDialogCancel>إلغاء</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90 gap-2"
+              disabled={deleteMutation.isPending}
+            >
+              {deleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              <Trash2 className="h-4 w-4" />
+              حذف
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
