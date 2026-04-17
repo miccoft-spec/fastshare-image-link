@@ -41,6 +41,8 @@ export const AnalyzeInvoiceResponse = zod.object({
   ),
   confidenceScore: zod.number(),
   rawText: zod.string(),
+  validationNotes: zod.array(zod.string()).nullish(),
+  vatRate: zod.number().nullish(),
 });
 
 /**

@@ -63,6 +63,75 @@ router.post("/analyze", upload.single("file"), async (req: Request, res: Respons
 
     let messages: OpenAI.ChatCompletionMessageParam[];
 
+    const EXTRACTION_PROMPT = `You are an expert invoice data extraction and validation AI. Your job is to:
+
+1. READ every character from the invoice (Arabic and English)
+2. CLEAN all OCR errors (fix garbled characters, remove noise)
+3. NORMALIZE all values to standard formats
+4. VALIDATE logical consistency
+5. Return ONLY a valid JSON object — no text outside JSON
+
+━━━ STEP 1: DATA CLEANING ━━━
+- Fix common OCR errors: O→0, l→1, S→5 when in numeric context
+- Remove non-meaningful characters (decorative borders, repeated dashes)
+- Normalize Arabic numerals (٠١٢٣٤٥٦٧٨٩) to Western (0123456789)
+- Strip currency symbols from numbers (AED, $, £, €, ريال, درهم)
+
+━━━ STEP 2: DATE NORMALIZATION ━━━
+- Convert any date format to YYYY-MM-DD
+- Handle: DD/MM/YYYY, MM/DD/YYYY, DD-MM-YY, Arabic dates
+- If year is 2-digit: assume 2000s (e.g. 26 → 2026)
+- If date is impossible to determine, set to null
+
+━━━ STEP 3: CLASSIFICATION RULES ━━━
+- "shop": Simple receipt with no clear itemized table; typical for supermarkets, restaurants, petrol, daily expenses
+- "itemized": Has a clear table/list with individual line items, each with name + quantity + price
+- ONLY SUGGEST — the user will confirm or change this
+
+━━━ STEP 4: LOGICAL VALIDATION ━━━
+For itemized invoices:
+  - Expected total = sum(item.quantity × item.price) for all items
+  - Expected VAT ≈ subtotal × 0.05 (UAE standard 5%)
+  - If total on invoice ≈ items_sum + vat → values are consistent
+  - If there is a discrepancy > 1%: add a validationNotes entry explaining
+For shop invoices:
+  - Check if vat ≈ total × 0.05 / 1.05 (VAT-inclusive) or total × 0.05 (VAT-exclusive)
+  - If VAT seems wrong by >20%: add a validationNotes entry
+
+━━━ STEP 5: CONFIDENCE SCORING ━━━
+Score 0-100 based on:
+- Image clarity (blurry/dark = -20 to -40)
+- All key fields found (supplier, total, date = +10 each)
+- TRN/invoice number found (+5 each)
+- Numbers are mathematically consistent (+15)
+- Items clearly readable (+10)
+- Language clarity (-5 if mixed badly)
+
+━━━ RETURN FORMAT ━━━
+Return ONLY this JSON, nothing else:
+{
+  "supplier": "exact supplier name from invoice",
+  "trn": "tax registration number or null",
+  "invoiceNumber": "invoice number or null",
+  "date": "YYYY-MM-DD or null",
+  "total": <number, no symbols>,
+  "vat": <number, no symbols>,
+  "currency": "AED | USD | SAR | EUR | GBP (default AED)",
+  "type": "shop or itemized",
+  "items": [
+    {
+      "itemName": "item description",
+      "quantity": <number>,
+      "price": <unit price, number>,
+      "vat": <vat for this item, number>
+    }
+  ],
+  "confidenceScore": <integer 0-100>,
+  "vatRate": <detected VAT rate as percentage, e.g. 5 for 5%, or null>,
+  "validationNotes": ["note if issue found", ...],
+  "rawText": "all readable text from invoice"
+}`;
+
     if (imageBase64) {
       messages = [
         {
@@ -70,35 +139,7 @@ router.post("/analyze", upload.single("file"), async (req: Request, res: Respons
           content: [
             {
               type: "text",
-              text: `You are an expert invoice OCR and data extraction system. Analyze this invoice image and extract all information.
-              
-Extract the following fields:
-- supplier: The vendor/supplier name
-- trn: Tax Registration Number (if present, often labeled TRN, VAT No, Tax No)
-- invoiceNumber: The invoice number from the document
-- date: Invoice date (format as YYYY-MM-DD if possible, or as shown)
-- total: Total amount (number only, no currency symbol)
-- vat: VAT/Tax amount (number only, no currency symbol)  
-- currency: Currency code (AED, USD, SAR, EUR, etc. - default AED if unclear)
-- type: "shop" if this is a simple receipt/shop expense without detailed line items, "itemized" if it has a clear table of items
-- items: Array of line items if type is "itemized" (each with itemName, quantity, price, vat)
-- confidenceScore: Your confidence in the extraction (0-100)
-- rawText: All text you can read from the invoice
-
-Return ONLY valid JSON matching this exact structure:
-{
-  "supplier": "string",
-  "trn": "string or null",
-  "invoiceNumber": "string or null",
-  "date": "string or null",
-  "total": number,
-  "vat": number,
-  "currency": "string",
-  "type": "shop" or "itemized",
-  "items": [{"itemName": "string", "quantity": number, "price": number, "vat": number}],
-  "confidenceScore": number,
-  "rawText": "string"
-}`,
+              text: EXTRACTION_PROMPT,
             },
             {
               type: "image_url",
@@ -114,11 +155,12 @@ Return ONLY valid JSON matching this exact structure:
       messages = [
         {
           role: "user",
-          content: `You are an expert invoice OCR and data extraction system. The user uploaded a PDF invoice but image analysis is not available for PDFs. Please provide a response indicating this is a PDF and extract what you can from the filename.
+          content: `${EXTRACTION_PROMPT}
 
-Return ONLY valid JSON:
+NOTE: This is a PDF file. Direct image analysis is not possible for PDFs in this context.
+Return this JSON indicating the limitation:
 {
-  "supplier": "Unknown (PDF)",
+  "supplier": "Unknown (PDF Upload)",
   "trn": null,
   "invoiceNumber": null,
   "date": null,
@@ -127,8 +169,10 @@ Return ONLY valid JSON:
   "currency": "AED",
   "type": "shop",
   "items": [],
-  "confidenceScore": 10,
-  "rawText": "PDF file uploaded - manual extraction required for PDF files. Please convert to image for better results."
+  "confidenceScore": 5,
+  "vatRate": null,
+  "validationNotes": ["PDF files cannot be analyzed directly. Please convert to an image (JPG/PNG) for accurate OCR extraction."],
+  "rawText": "PDF file - image analysis not available"
 }`,
         },
       ];
@@ -153,24 +197,59 @@ Return ONLY valid JSON:
       return;
     }
 
+    const items = Array.isArray(parsed.items)
+      ? parsed.items.map((item: Record<string, unknown>) => ({
+          itemName: String(item.itemName ?? "Item"),
+          quantity: Number(item.quantity ?? 1),
+          price: Number(item.price ?? 0),
+          vat: Number(item.vat ?? 0),
+        }))
+      : [];
+
+    const total = Number(parsed.total ?? 0);
+    const vat = Number(parsed.vat ?? 0);
+    const validationNotes: string[] = Array.isArray(parsed.validationNotes)
+      ? parsed.validationNotes.map(String)
+      : [];
+
+    if (items.length > 0) {
+      const itemsSubtotal = items.reduce((sum, item) => sum + item.quantity * item.price, 0);
+      const itemsVat = items.reduce((sum, item) => sum + item.vat, 0);
+      const expectedTotal = itemsSubtotal + itemsVat;
+      const discrepancy = Math.abs(expectedTotal - total) / (total || 1);
+      if (discrepancy > 0.01 && total > 0) {
+        validationNotes.push(
+          `Total mismatch: items subtotal (${itemsSubtotal.toFixed(2)}) + VAT (${itemsVat.toFixed(2)}) = ${expectedTotal.toFixed(2)}, but invoice total is ${total.toFixed(2)}. Please verify.`
+        );
+      }
+    }
+
+    if (total > 0 && vat > 0) {
+      const impliedVatRateInclusive = vat / (total - vat);
+      const impliedVatRateExclusive = vat / total;
+      const isReasonableVat =
+        (impliedVatRateInclusive >= 0.03 && impliedVatRateInclusive <= 0.20) ||
+        (impliedVatRateExclusive >= 0.03 && impliedVatRateExclusive <= 0.20);
+      if (!isReasonableVat) {
+        validationNotes.push(
+          `VAT amount (${vat.toFixed(2)}) appears unusual relative to total (${total.toFixed(2)}). Expected approximately 5% in UAE. Please verify.`
+        );
+      }
+    }
+
     const result = {
       supplier: String(parsed.supplier ?? "Unknown"),
       trn: parsed.trn ? String(parsed.trn) : null,
       invoiceNumber: parsed.invoiceNumber ? String(parsed.invoiceNumber) : null,
       date: parsed.date ? String(parsed.date) : null,
-      total: Number(parsed.total ?? 0),
-      vat: Number(parsed.vat ?? 0),
+      total,
+      vat,
       currency: String(parsed.currency ?? "AED"),
       type: (parsed.type === "itemized" ? "itemized" : "shop") as "shop" | "itemized",
-      items: Array.isArray(parsed.items)
-        ? parsed.items.map((item: Record<string, unknown>) => ({
-            itemName: String(item.itemName ?? "Item"),
-            quantity: Number(item.quantity ?? 1),
-            price: Number(item.price ?? 0),
-            vat: Number(item.vat ?? 0),
-          }))
-        : [],
-      confidenceScore: Number(parsed.confidenceScore ?? 50),
+      items,
+      confidenceScore: Math.min(100, Math.max(0, Number(parsed.confidenceScore ?? 50))),
+      vatRate: parsed.vatRate != null ? Number(parsed.vatRate) : null,
+      validationNotes: validationNotes.length > 0 ? validationNotes : null,
       rawText: String(parsed.rawText ?? ""),
     };
 

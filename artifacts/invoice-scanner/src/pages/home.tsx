@@ -63,7 +63,7 @@ export default function Home() {
         onError: (error) => {
           toast({
             title: "Analysis failed",
-            description: error?.error || "Failed to analyze the invoice. Please try again.",
+            description: (error as { error?: string })?.error || "Failed to analyze the invoice. Please try again.",
             variant: "destructive",
           });
           setFile(null);

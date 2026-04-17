@@ -76,6 +76,8 @@ export interface AnalyzedInvoice {
   items: AnalyzedInvoiceItem[];
   confidenceScore: number;
   rawText: string;
+  validationNotes?: string[] | null;
+  vatRate?: number | null;
 }
 
 export interface CreateInvoiceItemBody {

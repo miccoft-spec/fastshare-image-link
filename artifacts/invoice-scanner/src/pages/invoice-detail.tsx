@@ -115,7 +115,7 @@ export default function InvoiceDetail() {
         queryClient.invalidateQueries({ queryKey: getGetInvoiceQueryKey(id) });
       },
       onError: (error) => {
-        toast({ title: "Error", description: error?.error || "Failed to update invoice.", variant: "destructive" });
+        toast({ title: "Error", description: (error as { error?: string })?.error || "Failed to update invoice.", variant: "destructive" });
       }
     });
   };
@@ -127,7 +127,7 @@ export default function InvoiceDetail() {
         setLocation("/invoices");
       },
       onError: (error) => {
-        toast({ title: "Error", description: error?.error || "Failed to delete invoice.", variant: "destructive" });
+        toast({ title: "Error", description: (error as { error?: string })?.error || "Failed to delete invoice.", variant: "destructive" });
       }
     });
   };

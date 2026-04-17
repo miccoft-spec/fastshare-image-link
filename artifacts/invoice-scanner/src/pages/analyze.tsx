@@ -12,16 +12,15 @@ import {
 import { invoiceStore } from "@/lib/store";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Switch } from "@/components/ui/switch";
-import { Loader2, Plus, Trash2, CheckCircle2, AlertTriangle, Info } from "lucide-react";
+import { Loader2, Plus, Trash2, CheckCircle2, AlertTriangle, Info, ShoppingBag, List, ArrowLeft } from "lucide-react";
 
 const invoiceItemSchema = z.object({
   itemName: z.string().min(1, "Item name is required"),
@@ -45,10 +44,35 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>;
 
+function ConfidenceBadge({ score }: { score: number }) {
+  if (score >= 85) {
+    return (
+      <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-medium">
+        <CheckCircle2 className="w-4 h-4" />
+        <span>High Confidence — {score.toFixed(0)}%</span>
+      </div>
+    );
+  }
+  if (score >= 65) {
+    return (
+      <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-sm font-medium">
+        <Info className="w-4 h-4" />
+        <span>Medium Confidence — {score.toFixed(0)}%</span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-red-50 border border-red-200 text-red-700 text-sm font-medium">
+      <AlertTriangle className="w-4 h-4" />
+      <span>Low Confidence — {score.toFixed(0)}%</span>
+    </div>
+  );
+}
+
 export default function Analyze() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  
+
   const [analyzedData, setAnalyzedData] = useState<AnalyzedInvoice | null>(null);
 
   const createMutation = useCreateInvoice();
@@ -59,7 +83,7 @@ export default function Analyze() {
       toast({
         title: "No analysis data",
         description: "Please upload an invoice first.",
-        variant: "destructive"
+        variant: "destructive",
       });
       setLocation("/");
       return;
@@ -92,7 +116,9 @@ export default function Analyze() {
 
   useEffect(() => {
     if (analyzedData) {
-      const yearStr = analyzedData.date ? analyzedData.date.substring(0, 4) : new Date().getFullYear().toString();
+      const yearStr = analyzedData.date
+        ? analyzedData.date.substring(0, 4)
+        : new Date().getFullYear().toString();
       form.reset({
         supplier: analyzedData.supplier || "",
         trn: analyzedData.trn || "",
@@ -102,7 +128,7 @@ export default function Analyze() {
         vat: analyzedData.vat || 0,
         currency: analyzedData.currency || "AED",
         type: analyzedData.type as CreateInvoiceBodyType,
-        year: parseInt(yearStr, 10),
+        year: parseInt(yearStr, 10) || new Date().getFullYear(),
         items: analyzedData.items || [],
       });
     }
@@ -113,71 +139,151 @@ export default function Analyze() {
       ...values,
       confidenceScore: analyzedData?.confidenceScore || 0,
       type: values.type as CreateInvoiceBodyType,
-      items: values.type === "itemized" ? (values.items || []) : [],
+      items: values.type === "itemized" ? values.items || [] : [],
     };
 
-    createMutation.mutate({ data: payload }, {
-      onSuccess: (res) => {
-        toast({
-          title: "Invoice Saved",
-          description: "The invoice has been successfully saved to the database.",
-        });
-        invoiceStore.setAnalyzedInvoice(null);
-        setLocation(`/invoices/${res.id}`);
-      },
-      onError: (error) => {
-        toast({
-          title: "Error saving invoice",
-          description: error?.error || "An unexpected error occurred.",
-          variant: "destructive"
-        });
+    createMutation.mutate(
+      { data: payload },
+      {
+        onSuccess: (res) => {
+          toast({
+            title: "Invoice saved",
+            description: `Invoice ${res.internalNumber} has been confirmed and saved.`,
+          });
+          invoiceStore.setAnalyzedInvoice(null);
+          setLocation(`/invoices/${res.id}`);
+        },
+        onError: (error) => {
+          toast({
+            title: "Error saving invoice",
+            description: (error as { error?: string })?.error || "An unexpected error occurred.",
+            variant: "destructive",
+          });
+        },
       }
-    });
+    );
   };
 
   if (!analyzedData) return null;
 
   const score = analyzedData.confidenceScore || 0;
-  const scoreColor = score >= 90 ? "bg-green-500/10 text-green-700 dark:text-green-400" : 
-                    score >= 70 ? "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400" : 
-                    "bg-red-500/10 text-red-700 dark:text-red-400";
-  const ScoreIcon = score >= 90 ? CheckCircle2 : score >= 70 ? Info : AlertTriangle;
+  const hasValidationIssues =
+    analyzedData.validationNotes && analyzedData.validationNotes.length > 0;
+  const suggestedType = analyzedData.type;
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-10">
+      {/* Page Header */}
       <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-        <div className="flex flex-col gap-2">
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">Review Details</h1>
-          <p className="text-muted-foreground text-lg">Verify the extracted data before saving.</p>
+        <div className="space-y-1">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setLocation("/")}
+              className="h-8 px-2 text-muted-foreground"
+              data-testid="button-back"
+            >
+              <ArrowLeft className="h-4 w-4 mr-1" />
+              Back
+            </Button>
+          </div>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            Review & Confirm
+          </h1>
+          <p className="text-muted-foreground">
+            Verify all extracted fields before saving. All fields are editable.
+          </p>
         </div>
-        
-        <Badge variant="outline" className={`px-3 py-1.5 text-sm flex items-center gap-2 border-0 ${scoreColor}`}>
-          <ScoreIcon className="w-4 h-4" />
-          AI Confidence: {score.toFixed(0)}%
-        </Badge>
+        <ConfidenceBadge score={score} />
       </div>
+
+      {/* Validation Warnings */}
+      {hasValidationIssues && (
+        <Alert variant="destructive" className="border-amber-200 bg-amber-50 text-amber-900" data-testid="alert-validation">
+          <AlertTriangle className="h-4 w-4 text-amber-600" />
+          <AlertTitle className="text-amber-800 font-semibold">
+            Validation Issues Detected
+          </AlertTitle>
+          <AlertDescription className="text-amber-700">
+            <p className="mb-2 text-sm">
+              The AI detected the following issues. Please review and correct before saving:
+            </p>
+            <ul className="list-disc list-inside space-y-1 text-sm">
+              {analyzedData.validationNotes!.map((note, i) => (
+                <li key={i}>{note}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            {/* Left Column: Form Fields */}
+            {/* Left: Form fields */}
             <div className="lg:col-span-2 space-y-6">
+
+              {/* Classification Toggle */}
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base">Invoice Type</CardTitle>
+                  <CardDescription className="text-xs">
+                    AI suggested: <span className="font-semibold uppercase">{suggestedType}</span>. You can change this.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      data-testid="toggle-shop"
+                      onClick={() => form.setValue("type", "shop")}
+                      className={`flex items-center gap-3 p-4 rounded-lg border-2 transition-all text-left ${
+                        type === "shop"
+                          ? "border-primary bg-primary/5 text-primary"
+                          : "border-border text-muted-foreground hover:border-primary/40"
+                      }`}
+                    >
+                      <ShoppingBag className="h-5 w-5 flex-shrink-0" />
+                      <div>
+                        <div className="font-semibold text-sm">Shop / Receipt</div>
+                        <div className="text-xs opacity-70">
+                          Simple expense — supermarket, restaurant, petrol
+                        </div>
+                      </div>
+                      {type === "shop" && (
+                        <CheckCircle2 className="h-4 w-4 ml-auto flex-shrink-0" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="toggle-itemized"
+                      onClick={() => form.setValue("type", "itemized")}
+                      className={`flex items-center gap-3 p-4 rounded-lg border-2 transition-all text-left ${
+                        type === "itemized"
+                          ? "border-primary bg-primary/5 text-primary"
+                          : "border-border text-muted-foreground hover:border-primary/40"
+                      }`}
+                    >
+                      <List className="h-5 w-5 flex-shrink-0" />
+                      <div>
+                        <div className="font-semibold text-sm">Itemized Invoice</div>
+                        <div className="text-xs opacity-70">
+                          Contains detailed line items with quantities
+                        </div>
+                      </div>
+                      {type === "itemized" && (
+                        <CheckCircle2 className="h-4 w-4 ml-auto flex-shrink-0" />
+                      )}
+                    </button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Invoice Fields */}
               <Card>
                 <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <CardTitle>Invoice Information</CardTitle>
-                    <div className="flex items-center space-x-2">
-                      <Label htmlFor="invoice-type" className="text-sm text-muted-foreground">Receipt (Shop)</Label>
-                      <Switch
-                        id="invoice-type"
-                        checked={type === "itemized"}
-                        onCheckedChange={(checked) => form.setValue("type", checked ? "itemized" : "shop")}
-                        data-testid="toggle-type"
-                      />
-                      <Label htmlFor="invoice-type" className="text-sm font-medium">Itemized</Label>
-                    </div>
-                  </div>
+                  <CardTitle>Invoice Details</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -188,7 +294,7 @@ export default function Analyze() {
                         <FormItem>
                           <FormLabel>Supplier Name</FormLabel>
                           <FormControl>
-                            <Input {...field} dir="auto" data-testid="input-supplier" />
+                            <Input {...field} dir="auto" data-testid="input-supplier" placeholder="e.g. Carrefour UAE" />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -199,9 +305,14 @@ export default function Analyze() {
                       name="trn"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Tax Registration Number (TRN)</FormLabel>
+                          <FormLabel>
+                            TRN{" "}
+                            <span className="text-muted-foreground font-normal text-xs">
+                              (Tax Registration Number)
+                            </span>
+                          </FormLabel>
                           <FormControl>
-                            <Input {...field} value={field.value || ""} />
+                            <Input {...field} value={field.value || ""} placeholder="e.g. 100123456700003" />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -214,7 +325,7 @@ export default function Analyze() {
                         <FormItem>
                           <FormLabel>Invoice Number</FormLabel>
                           <FormControl>
-                            <Input {...field} value={field.value || ""} />
+                            <Input {...field} value={field.value || ""} placeholder="Supplier's invoice number" />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -225,9 +336,14 @@ export default function Analyze() {
                       name="date"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Date (YYYY-MM-DD)</FormLabel>
+                          <FormLabel>Invoice Date</FormLabel>
                           <FormControl>
-                            <Input {...field} value={field.value || ""} placeholder="e.g. 2024-01-15" />
+                            <Input
+                              {...field}
+                              value={field.value || ""}
+                              placeholder="YYYY-MM-DD"
+                              type="text"
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -235,7 +351,7 @@ export default function Analyze() {
                     />
                   </div>
 
-                  <Separator className="my-4" />
+                  <Separator />
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <FormField
@@ -245,7 +361,12 @@ export default function Analyze() {
                         <FormItem>
                           <FormLabel>Total Amount</FormLabel>
                           <FormControl>
-                            <Input type="number" step="0.01" {...field} data-testid="input-total" />
+                            <Input
+                              type="number"
+                              step="0.01"
+                              {...field}
+                              data-testid="input-total"
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -256,9 +377,21 @@ export default function Analyze() {
                       name="vat"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>VAT Amount</FormLabel>
+                          <FormLabel>
+                            VAT Amount{" "}
+                            {analyzedData.vatRate != null && (
+                              <Badge variant="secondary" className="text-xs ml-1 font-normal">
+                                {analyzedData.vatRate}%
+                              </Badge>
+                            )}
+                          </FormLabel>
                           <FormControl>
-                            <Input type="number" step="0.01" {...field} data-testid="input-vat" />
+                            <Input
+                              type="number"
+                              step="0.01"
+                              {...field}
+                              data-testid="input-vat"
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -271,7 +404,7 @@ export default function Analyze() {
                         <FormItem>
                           <FormLabel>Currency</FormLabel>
                           <FormControl>
-                            <Input {...field} />
+                            <Input {...field} placeholder="AED" />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -281,14 +414,28 @@ export default function Analyze() {
                 </CardContent>
               </Card>
 
+              {/* Line Items (Itemized only) */}
               {type === "itemized" && (
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between">
-                    <CardTitle>Line Items</CardTitle>
-                    <Button 
-                      type="button" 
-                      variant="outline" 
-                      size="sm" 
+                    <div>
+                      <CardTitle>Line Items</CardTitle>
+                      <CardDescription className="mt-1">
+                        {fields.length} item{fields.length !== 1 ? "s" : ""} — Total:{" "}
+                        {fields
+                          .reduce((sum, _, i) => {
+                            const qty = form.getValues(`items.${i}.quantity`) || 0;
+                            const price = form.getValues(`items.${i}.price`) || 0;
+                            const vat = form.getValues(`items.${i}.vat`) || 0;
+                            return sum + qty * price + vat;
+                          }, 0)
+                          .toFixed(2)}
+                      </CardDescription>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
                       onClick={() => append({ itemName: "", quantity: 1, price: 0, vat: 0 })}
                       data-testid="button-add-item"
                     >
@@ -297,124 +444,233 @@ export default function Analyze() {
                     </Button>
                   </CardHeader>
                   <CardContent>
-                    <div className="rounded-md border">
+                    <div className="rounded-md border overflow-hidden">
                       <Table>
                         <TableHeader>
-                          <TableRow>
+                          <TableRow className="bg-muted/50">
                             <TableHead className="w-[40%]">Item Name</TableHead>
                             <TableHead>Qty</TableHead>
-                            <TableHead>Price</TableHead>
+                            <TableHead>Unit Price</TableHead>
                             <TableHead>VAT</TableHead>
-                            <TableHead className="w-[50px]"></TableHead>
+                            <TableHead>Line Total</TableHead>
+                            <TableHead className="w-[40px]"></TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {fields.length === 0 ? (
                             <TableRow>
-                              <TableCell colSpan={5} className="text-center text-muted-foreground py-6">
-                                No items added. Add items or switch to Shop mode.
+                              <TableCell
+                                colSpan={6}
+                                className="text-center text-muted-foreground py-8"
+                              >
+                                No items. Add a row or switch to Shop mode.
                               </TableCell>
                             </TableRow>
-                          ) : fields.map((field, index) => (
-                            <TableRow key={field.id}>
-                              <TableCell className="p-2">
-                                <FormField
-                                  control={form.control}
-                                  name={`items.${index}.itemName`}
-                                  render={({ field }) => (
-                                    <FormItem>
-                                      <FormControl>
-                                        <Input {...field} className="h-8" dir="auto" />
-                                      </FormControl>
-                                    </FormItem>
-                                  )}
-                                />
-                              </TableCell>
-                              <TableCell className="p-2">
-                                <FormField
-                                  control={form.control}
-                                  name={`items.${index}.quantity`}
-                                  render={({ field }) => (
-                                    <FormItem>
-                                      <FormControl>
-                                        <Input type="number" step="0.01" {...field} className="h-8" />
-                                      </FormControl>
-                                    </FormItem>
-                                  )}
-                                />
-                              </TableCell>
-                              <TableCell className="p-2">
-                                <FormField
-                                  control={form.control}
-                                  name={`items.${index}.price`}
-                                  render={({ field }) => (
-                                    <FormItem>
-                                      <FormControl>
-                                        <Input type="number" step="0.01" {...field} className="h-8" />
-                                      </FormControl>
-                                    </FormItem>
-                                  )}
-                                />
-                              </TableCell>
-                              <TableCell className="p-2">
-                                <FormField
-                                  control={form.control}
-                                  name={`items.${index}.vat`}
-                                  render={({ field }) => (
-                                    <FormItem>
-                                      <FormControl>
-                                        <Input type="number" step="0.01" {...field} className="h-8" />
-                                      </FormControl>
-                                    </FormItem>
-                                  )}
-                                />
-                              </TableCell>
-                              <TableCell className="p-2">
-                                <Button 
-                                  type="button" 
-                                  variant="ghost" 
-                                  size="icon" 
-                                  className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                                  onClick={() => remove(index)}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              </TableCell>
-                            </TableRow>
-                          ))}
+                          ) : (
+                            fields.map((field, index) => {
+                              const qty = form.watch(`items.${index}.quantity`) || 0;
+                              const price = form.watch(`items.${index}.price`) || 0;
+                              const vat = form.watch(`items.${index}.vat`) || 0;
+                              const lineTotal = qty * price + vat;
+                              return (
+                                <TableRow key={field.id} data-testid={`row-item-${index}`}>
+                                  <TableCell className="p-2">
+                                    <FormField
+                                      control={form.control}
+                                      name={`items.${index}.itemName`}
+                                      render={({ field }) => (
+                                        <FormItem>
+                                          <FormControl>
+                                            <Input {...field} className="h-8" dir="auto" />
+                                          </FormControl>
+                                        </FormItem>
+                                      )}
+                                    />
+                                  </TableCell>
+                                  <TableCell className="p-2">
+                                    <FormField
+                                      control={form.control}
+                                      name={`items.${index}.quantity`}
+                                      render={({ field }) => (
+                                        <FormItem>
+                                          <FormControl>
+                                            <Input
+                                              type="number"
+                                              step="0.01"
+                                              {...field}
+                                              className="h-8 w-20"
+                                            />
+                                          </FormControl>
+                                        </FormItem>
+                                      )}
+                                    />
+                                  </TableCell>
+                                  <TableCell className="p-2">
+                                    <FormField
+                                      control={form.control}
+                                      name={`items.${index}.price`}
+                                      render={({ field }) => (
+                                        <FormItem>
+                                          <FormControl>
+                                            <Input
+                                              type="number"
+                                              step="0.01"
+                                              {...field}
+                                              className="h-8 w-24"
+                                            />
+                                          </FormControl>
+                                        </FormItem>
+                                      )}
+                                    />
+                                  </TableCell>
+                                  <TableCell className="p-2">
+                                    <FormField
+                                      control={form.control}
+                                      name={`items.${index}.vat`}
+                                      render={({ field }) => (
+                                        <FormItem>
+                                          <FormControl>
+                                            <Input
+                                              type="number"
+                                              step="0.01"
+                                              {...field}
+                                              className="h-8 w-20"
+                                            />
+                                          </FormControl>
+                                        </FormItem>
+                                      )}
+                                    />
+                                  </TableCell>
+                                  <TableCell className="p-2 text-sm font-medium tabular-nums text-right">
+                                    {lineTotal.toFixed(2)}
+                                  </TableCell>
+                                  <TableCell className="p-2">
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                                      onClick={() => remove(index)}
+                                      data-testid={`button-remove-item-${index}`}
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })
+                          )}
                         </TableBody>
                       </Table>
                     </div>
                   </CardContent>
                 </Card>
               )}
-              
-              <div className="flex justify-end gap-4">
-                <Button type="button" variant="outline" onClick={() => setLocation("/")}>
+
+              {/* Action Buttons */}
+              <div className="flex justify-end gap-3 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setLocation("/")}
+                  data-testid="button-cancel"
+                >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={createMutation.isPending} data-testid="button-save-confirm">
-                  {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  Save & Confirm
+                <Button
+                  type="submit"
+                  disabled={createMutation.isPending}
+                  data-testid="button-save-confirm"
+                  className="min-w-[160px]"
+                >
+                  {createMutation.isPending ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    "Confirm & Save"
+                  )}
                 </Button>
               </div>
             </div>
 
-            {/* Right Column: Raw Text Reference */}
-            <div className="lg:col-span-1">
-              <Card className="h-full">
-                <CardHeader>
-                  <CardTitle className="text-lg">Extracted Text</CardTitle>
-                  <CardDescription>Raw OCR text for reference</CardDescription>
+            {/* Right: Raw Text + Summary */}
+            <div className="lg:col-span-1 space-y-4">
+              {/* AI Analysis Summary */}
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
+                    AI Analysis Summary
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  <div className="flex justify-between items-center py-2 border-b">
+                    <span className="text-muted-foreground">Confidence</span>
+                    <div className="flex items-center gap-2">
+                      <div className="w-16 h-1.5 rounded-full bg-muted overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            score >= 85
+                              ? "bg-emerald-500"
+                              : score >= 65
+                              ? "bg-amber-500"
+                              : "bg-red-500"
+                          }`}
+                          style={{ width: `${score}%` }}
+                        />
+                      </div>
+                      <span className="font-medium tabular-nums">{score.toFixed(0)}%</span>
+                    </div>
+                  </div>
+                  {analyzedData.vatRate != null && (
+                    <div className="flex justify-between items-center py-2 border-b">
+                      <span className="text-muted-foreground">Detected VAT Rate</span>
+                      <Badge variant="secondary">{analyzedData.vatRate}%</Badge>
+                    </div>
+                  )}
+                  <div className="flex justify-between items-center py-2 border-b">
+                    <span className="text-muted-foreground">Suggested Type</span>
+                    <Badge variant={suggestedType === "itemized" ? "default" : "secondary"}>
+                      {suggestedType === "itemized" ? "Itemized" : "Shop"}
+                    </Badge>
+                  </div>
+                  <div className="flex justify-between items-center py-2 border-b">
+                    <span className="text-muted-foreground">Issues Found</span>
+                    <span className={hasValidationIssues ? "text-amber-600 font-medium" : "text-emerald-600"}>
+                      {hasValidationIssues
+                        ? `${analyzedData.validationNotes!.length} warning${analyzedData.validationNotes!.length > 1 ? "s" : ""}`
+                        : "None"}
+                    </span>
+                  </div>
+                  {analyzedData.items.length > 0 && (
+                    <div className="flex justify-between items-center py-2 border-b">
+                      <span className="text-muted-foreground">Items Extracted</span>
+                      <span className="font-medium">{analyzedData.items.length}</span>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Raw OCR Text */}
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
+                    Raw OCR Text
+                  </CardTitle>
+                  <CardDescription className="text-xs">Reference only — not editable</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="bg-muted p-4 rounded-md h-[400px] lg:h-[600px] overflow-y-auto font-mono text-xs whitespace-pre-wrap leading-relaxed" dir="auto">
-                    {analyzedData.rawText || "No raw text available."}
+                  <div
+                    className="bg-slate-50 dark:bg-slate-900 border rounded-md p-3 h-[400px] overflow-y-auto font-mono text-xs whitespace-pre-wrap leading-relaxed text-slate-600 dark:text-slate-400"
+                    dir="auto"
+                    data-testid="text-raw-ocr"
+                  >
+                    {analyzedData.rawText || "No raw text extracted."}
                   </div>
                 </CardContent>
               </Card>
             </div>
-            
           </div>
         </form>
       </Form>
