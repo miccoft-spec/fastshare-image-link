@@ -1,4 +1,5 @@
 import { pgTable, text, serial, integer, numeric, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { projectsTable } from "./projects";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -6,6 +7,7 @@ export const invoiceTypeEnum = pgEnum("invoice_type", ["shop", "itemized"]);
 
 export const invoicesTable = pgTable("invoices", {
   id: serial("id").primaryKey(),
+  projectId: integer("project_id").references(() => projectsTable.id, { onDelete: "set null" }),
   internalNumber: text("internal_number").notNull().unique(),
   supplier: text("supplier").notNull(),
   trn: text("trn"),

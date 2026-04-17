@@ -2,6 +2,7 @@ import { AnalyzedInvoice } from "@workspace/api-client-react";
 
 class InvoiceStore {
   private _analyzedInvoice: AnalyzedInvoice | null = null;
+  private _currentProjectId: number | null = null;
   private _listeners: Set<() => void> = new Set();
 
   setAnalyzedInvoice(invoice: AnalyzedInvoice | null) {
@@ -11,6 +12,15 @@ class InvoiceStore {
 
   getAnalyzedInvoice() {
     return this._analyzedInvoice;
+  }
+
+  setCurrentProjectId(id: number | null) {
+    this._currentProjectId = id;
+    this.notify();
+  }
+
+  getCurrentProjectId() {
+    return this._currentProjectId;
   }
 
   subscribe(listener: () => void) {

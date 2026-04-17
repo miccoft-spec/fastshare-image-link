@@ -74,6 +74,7 @@ export default function Analyze() {
   const { toast } = useToast();
 
   const [analyzedData, setAnalyzedData] = useState<AnalyzedInvoice | null>(null);
+  const [currentProjectId] = useState(() => invoiceStore.getCurrentProjectId());
 
   const createMutation = useCreateInvoice();
 
@@ -135,8 +136,10 @@ export default function Analyze() {
   }, [analyzedData, form]);
 
   const onSubmit = (values: FormValues) => {
+    const projectId = invoiceStore.getCurrentProjectId();
     const payload: CreateInvoiceBody = {
       ...values,
+      projectId: projectId ?? null,
       confidenceScore: analyzedData?.confidenceScore || 0,
       type: values.type as CreateInvoiceBodyType,
       items: values.type === "itemized" ? values.items || [] : [],
@@ -147,11 +150,16 @@ export default function Analyze() {
       {
         onSuccess: (res) => {
           toast({
-            title: "Invoice saved",
-            description: `Invoice ${res.internalNumber} has been confirmed and saved.`,
+            title: "تم حفظ الفاتورة",
+            description: `تم حفظ الفاتورة ${res.internalNumber} بنجاح.`,
           });
           invoiceStore.setAnalyzedInvoice(null);
-          setLocation(`/invoices/${res.id}`);
+          invoiceStore.setCurrentProjectId(null);
+          if (currentProjectId) {
+            setLocation(`/projects/${currentProjectId}`);
+          } else {
+            setLocation(`/invoices/${res.id}`);
+          }
         },
         onError: (error) => {
           toast({
@@ -180,12 +188,12 @@ export default function Analyze() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setLocation("/")}
+              onClick={() => setLocation(currentProjectId ? `/projects/${currentProjectId}` : "/")}
               className="h-8 px-2 text-muted-foreground"
               data-testid="button-back"
             >
               <ArrowLeft className="h-4 w-4 mr-1" />
-              Back
+              {currentProjectId ? "المشروع" : "الرئيسية"}
             </Button>
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
@@ -572,10 +580,10 @@ export default function Analyze() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setLocation("/")}
+                  onClick={() => setLocation(currentProjectId ? `/projects/${currentProjectId}` : "/")}
                   data-testid="button-cancel"
                 >
-                  Cancel
+                  إلغاء
                 </Button>
                 <Button
                   type="submit"

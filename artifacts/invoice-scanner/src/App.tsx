@@ -4,7 +4,9 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import { Layout } from "@/components/layout";
-import Home from "@/pages/home";
+import Projects from "@/pages/projects";
+import ProjectDetail from "@/pages/project-detail";
+import ProjectInvoices from "@/pages/project-invoices";
 import Dashboard from "@/pages/dashboard";
 import Invoices from "@/pages/invoices";
 import InvoiceDetail from "@/pages/invoice-detail";
@@ -15,15 +17,17 @@ const queryClient = new QueryClient({
     queries: {
       refetchOnWindowFocus: false,
       retry: 1,
-    }
-  }
+    },
+  },
 });
 
 function Router() {
   return (
     <Layout>
       <Switch>
-        <Route path="/" component={Home} />
+        <Route path="/" component={Projects} />
+        <Route path="/projects/:id" component={ProjectDetail} />
+        <Route path="/projects/:id/invoices" component={ProjectInvoices} />
         <Route path="/dashboard" component={Dashboard} />
         <Route path="/invoices" component={Invoices} />
         <Route path="/invoices/:id" component={InvoiceDetail} />

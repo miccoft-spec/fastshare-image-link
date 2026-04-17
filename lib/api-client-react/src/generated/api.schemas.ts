@@ -22,6 +22,32 @@ export interface InvoiceItem {
   vat: number;
 }
 
+export interface Project {
+  id: number;
+  name: string;
+  description?: string | null;
+  color: string;
+  createdAt: string;
+  invoiceCount: number;
+  totalAmount: number;
+}
+
+export interface ProjectListResponse {
+  projects: Project[];
+}
+
+export interface CreateProjectBody {
+  name: string;
+  description?: string | null;
+  color?: string;
+}
+
+export interface UpdateProjectBody {
+  name?: string;
+  description?: string | null;
+  color?: string;
+}
+
 export type InvoiceType = (typeof InvoiceType)[keyof typeof InvoiceType];
 
 export const InvoiceType = {
@@ -31,6 +57,7 @@ export const InvoiceType = {
 
 export interface Invoice {
   id: number;
+  projectId?: number | null;
   internalNumber: string;
   supplier: string;
   trn?: string | null;
@@ -96,6 +123,7 @@ export const CreateInvoiceBodyType = {
 } as const;
 
 export interface CreateInvoiceBody {
+  projectId?: number | null;
   supplier: string;
   trn?: string | null;
   invoiceNumber?: string | null;
@@ -156,6 +184,7 @@ export type AnalyzeInvoiceBody = {
 };
 
 export type ListInvoicesParams = {
+  projectId?: number;
   year?: number;
   type?: ListInvoicesType;
   page?: number;

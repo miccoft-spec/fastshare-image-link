@@ -16,6 +16,101 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
+ * @summary List all projects
+ */
+export const ListProjectsResponse = zod.object({
+  projects: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      description: zod.string().nullish(),
+      color: zod.string(),
+      createdAt: zod.string(),
+      invoiceCount: zod.number(),
+      totalAmount: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Create a new project
+ */
+export const CreateProjectBody = zod.object({
+  name: zod.string(),
+  description: zod.string().nullish(),
+  color: zod.string().optional(),
+});
+
+/**
+ * @summary Get a project by ID
+ */
+export const GetProjectParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetProjectResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  description: zod.string().nullish(),
+  color: zod.string(),
+  createdAt: zod.string(),
+  invoiceCount: zod.number(),
+  totalAmount: zod.number(),
+});
+
+/**
+ * @summary Update a project
+ */
+export const UpdateProjectParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateProjectBody = zod.object({
+  name: zod.string().optional(),
+  description: zod.string().nullish(),
+  color: zod.string().optional(),
+});
+
+export const UpdateProjectResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  description: zod.string().nullish(),
+  color: zod.string(),
+  createdAt: zod.string(),
+  invoiceCount: zod.number(),
+  totalAmount: zod.number(),
+});
+
+/**
+ * @summary Delete a project
+ */
+export const DeleteProjectParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary Get statistics for a project
+ */
+export const GetProjectStatsParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetProjectStatsResponse = zod.object({
+  totalInvoices: zod.number(),
+  shopInvoices: zod.number(),
+  itemizedInvoices: zod.number(),
+  totalAmount: zod.number(),
+  totalVat: zod.number(),
+  byYear: zod.array(
+    zod.object({
+      year: zod.number(),
+      count: zod.number(),
+      totalAmount: zod.number(),
+    }),
+  ),
+});
+
+/**
  * @summary Upload and analyze invoice using OCR + AI
  */
 export const AnalyzeInvoiceBody = zod.object({
@@ -52,6 +147,7 @@ export const listInvoicesQueryPageDefault = 1;
 export const listInvoicesQueryLimitDefault = 20;
 
 export const ListInvoicesQueryParams = zod.object({
+  projectId: zod.coerce.number().optional(),
   year: zod.coerce.number().optional(),
   type: zod.enum(["shop", "itemized"]).optional(),
   page: zod.coerce.number().default(listInvoicesQueryPageDefault),
@@ -62,6 +158,7 @@ export const ListInvoicesResponse = zod.object({
   invoices: zod.array(
     zod.object({
       id: zod.number(),
+      projectId: zod.number().nullish(),
       internalNumber: zod.string(),
       supplier: zod.string(),
       trn: zod.string().nullish(),
@@ -85,6 +182,7 @@ export const ListInvoicesResponse = zod.object({
  * @summary Save a confirmed invoice
  */
 export const CreateInvoiceBody = zod.object({
+  projectId: zod.number().nullish(),
   supplier: zod.string(),
   trn: zod.string().nullish(),
   invoiceNumber: zod.string().nullish(),
@@ -137,6 +235,7 @@ export const GetInvoiceParams = zod.object({
 export const GetInvoiceResponse = zod
   .object({
     id: zod.number(),
+    projectId: zod.number().nullish(),
     internalNumber: zod.string(),
     supplier: zod.string(),
     trn: zod.string().nullish(),
@@ -195,6 +294,7 @@ export const UpdateInvoiceBody = zod.object({
 
 export const UpdateInvoiceResponse = zod.object({
   id: zod.number(),
+  projectId: zod.number().nullish(),
   internalNumber: zod.string(),
   supplier: zod.string(),
   trn: zod.string().nullish(),

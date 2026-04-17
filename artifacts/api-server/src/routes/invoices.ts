@@ -34,11 +34,15 @@ const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
 });
 
-async function generateInternalNumber(year: number): Promise<string> {
+async function generateInternalNumber(year: number, projectId?: number | null): Promise<string> {
+  const conditions = [eq(invoicesTable.year, year)];
+  if (projectId != null) {
+    conditions.push(eq(invoicesTable.projectId, projectId));
+  }
   const result = await db
     .select({ cnt: count() })
     .from(invoicesTable)
-    .where(eq(invoicesTable.year, year));
+    .where(and(...conditions));
   const nextNum = (result[0]?.cnt ?? 0) + 1;
   return `INV-${year}-${String(nextNum).padStart(4, "0")}`;
 }
@@ -324,9 +328,10 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  const { year, type, page = 1, limit = 20 } = queryResult.data;
+  const { projectId, year, type, page = 1, limit = 20 } = queryResult.data;
 
   const conditions = [];
+  if (projectId) conditions.push(eq(invoicesTable.projectId, projectId));
   if (year) conditions.push(eq(invoicesTable.year, year));
   if (type) conditions.push(eq(invoicesTable.type, type as "shop" | "itemized"));
 
@@ -364,11 +369,13 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
 
   const { items, ...invoiceData } = bodyResult.data;
   const year = invoiceData.year ?? new Date().getFullYear();
-  const internalNumber = await generateInternalNumber(year);
+  const projectId = invoiceData.projectId ?? null;
+  const internalNumber = await generateInternalNumber(year, projectId);
 
   const [inserted] = await db
     .insert(invoicesTable)
     .values({
+      projectId,
       internalNumber,
       supplier: invoiceData.supplier,
       trn: invoiceData.trn ?? null,
@@ -510,6 +517,7 @@ router.delete("/:id", async (req: Request, res: Response): Promise<void> => {
 function formatInvoice(invoice: typeof invoicesTable.$inferSelect) {
   return {
     id: invoice.id,
+    projectId: invoice.projectId ?? null,
     internalNumber: invoice.internalNumber,
     supplier: invoice.supplier,
     trn: invoice.trn ?? null,
