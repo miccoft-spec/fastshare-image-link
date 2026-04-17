@@ -293,69 +293,6 @@ export default function Analyze() {
                 </CardContent>
               </Card>
 
-              {/* Category: Expenses / Sales */}
-              <Card className="border-2">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base flex items-center gap-2">
-                    تصنيف الفاتورة
-                    <span className="text-xs font-normal text-muted-foreground">(مصاريف أو مبيعات)</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <FormField
-                    control={form.control}
-                    name="category"
-                    render={({ field }) => (
-                      <div className="grid grid-cols-3 gap-3">
-                        <button
-                          type="button"
-                          onClick={() => field.onChange("expenses")}
-                          className={`flex items-center gap-3 p-4 rounded-lg border-2 transition-all text-right ${
-                            field.value === "expenses"
-                              ? "border-red-500 bg-red-50 text-red-700"
-                              : "border-border text-muted-foreground hover:border-red-300"
-                          }`}
-                        >
-                          <TrendingDown className="h-5 w-5 flex-shrink-0" />
-                          <div>
-                            <div className="font-semibold text-sm">مصاريف</div>
-                            <div className="text-xs opacity-70">Expenses</div>
-                          </div>
-                          {field.value === "expenses" && <CheckCircle2 className="h-4 w-4 mr-auto flex-shrink-0 text-red-600" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => field.onChange("sales")}
-                          className={`flex items-center gap-3 p-4 rounded-lg border-2 transition-all text-right ${
-                            field.value === "sales"
-                              ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                              : "border-border text-muted-foreground hover:border-emerald-300"
-                          }`}
-                        >
-                          <TrendingUp className="h-5 w-5 flex-shrink-0" />
-                          <div>
-                            <div className="font-semibold text-sm">مبيعات</div>
-                            <div className="text-xs opacity-70">Sales</div>
-                          </div>
-                          {field.value === "sales" && <CheckCircle2 className="h-4 w-4 mr-auto flex-shrink-0 text-emerald-600" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => field.onChange(null)}
-                          className={`flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-all text-right ${
-                            !field.value
-                              ? "border-slate-400 bg-slate-50 text-slate-600"
-                              : "border-border text-muted-foreground hover:border-slate-300"
-                          }`}
-                        >
-                          <div className="text-sm font-medium">بدون تصنيف</div>
-                        </button>
-                      </div>
-                    )}
-                  />
-                </CardContent>
-              </Card>
-
               {/* Invoice Fields */}
               <Card>
                 <CardHeader>
@@ -643,31 +580,81 @@ export default function Analyze() {
                 </Card>
               )}
 
-              {/* Action Buttons */}
-              <div className="flex justify-end gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setLocation(currentProjectId ? `/projects/${currentProjectId}` : "/")}
-                  data-testid="button-cancel"
-                >
-                  إلغاء
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={createMutation.isPending}
-                  data-testid="button-save-confirm"
-                  className="min-w-[160px]"
-                >
-                  {createMutation.isPending ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Saving...
-                    </>
-                  ) : (
-                    "Confirm & Save"
-                  )}
-                </Button>
+              {/* Action Buttons — Category + Save combined */}
+              <div className="space-y-3 pt-2" dir="rtl">
+                <p className="text-sm font-semibold text-foreground">
+                  اختر تصنيف الفاتورة واحفظها:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {/* Save as Expenses */}
+                  <button
+                    type="button"
+                    disabled={createMutation.isPending}
+                    data-testid="button-save-expenses"
+                    onClick={() => {
+                      form.setValue("category", "expenses");
+                      form.handleSubmit(onSubmit)();
+                    }}
+                    className="flex items-center justify-center gap-3 p-4 rounded-xl border-2 border-red-300 bg-red-50 hover:bg-red-100 hover:border-red-500 text-red-700 font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {createMutation.isPending && form.getValues("category") === "expenses" ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : (
+                      <TrendingDown className="h-5 w-5" />
+                    )}
+                    <span className="text-base">حفظ كمصاريف</span>
+                  </button>
+
+                  {/* Save as Sales */}
+                  <button
+                    type="button"
+                    disabled={createMutation.isPending}
+                    data-testid="button-save-sales"
+                    onClick={() => {
+                      form.setValue("category", "sales");
+                      form.handleSubmit(onSubmit)();
+                    }}
+                    className="flex items-center justify-center gap-3 p-4 rounded-xl border-2 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 hover:border-emerald-500 text-emerald-700 font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {createMutation.isPending && form.getValues("category") === "sales" ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : (
+                      <TrendingUp className="h-5 w-5" />
+                    )}
+                    <span className="text-base">حفظ كمبيعات</span>
+                  </button>
+
+                  {/* Save without category */}
+                  <button
+                    type="button"
+                    disabled={createMutation.isPending}
+                    data-testid="button-save-confirm"
+                    onClick={() => {
+                      form.setValue("category", null);
+                      form.handleSubmit(onSubmit)();
+                    }}
+                    className="flex items-center justify-center gap-3 p-4 rounded-xl border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-400 text-slate-600 font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {createMutation.isPending && !form.getValues("category") ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : null}
+                    <span className="text-base">حفظ بدون تصنيف</span>
+                  </button>
+                </div>
+
+                {/* Cancel */}
+                <div className="flex justify-start pt-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setLocation(currentProjectId ? `/projects/${currentProjectId}` : "/")}
+                    data-testid="button-cancel"
+                    className="text-muted-foreground"
+                  >
+                    إلغاء
+                  </Button>
+                </div>
               </div>
             </div>
 
