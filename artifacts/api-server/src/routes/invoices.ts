@@ -181,7 +181,7 @@ Return this JSON indicating the limitation:
     const response = await openai.chat.completions.create({
       model: "gpt-5.2",
       messages,
-      max_tokens: 4000,
+      max_completion_tokens: 4000,
     });
 
     const content = response.choices[0]?.message?.content ?? "";
