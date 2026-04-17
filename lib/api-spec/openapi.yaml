@@ -228,7 +228,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [rent, salaries, shop_expenses]
+            enum: [rent, salaries, shop_expenses, item]
         - name: page
           in: query
           schema:
@@ -523,7 +523,7 @@ components:
           nullable: true
         subcategory:
           type: string
-          enum: [rent, salaries, shop_expenses]
+          enum: [rent, salaries, shop_expenses, item]
           nullable: true
         confidenceScore:
           type: number
@@ -670,7 +670,7 @@ components:
           nullable: true
         subcategory:
           type: string
-          enum: [rent, salaries, shop_expenses]
+          enum: [rent, salaries, shop_expenses, item]
           nullable: true
         confidenceScore:
           type: number
@@ -717,7 +717,7 @@ components:
           nullable: true
         subcategory:
           type: string
-          enum: [rent, salaries, shop_expenses]
+          enum: [rent, salaries, shop_expenses, item]
           nullable: true
         items:
           type: array

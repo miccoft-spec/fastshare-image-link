@@ -72,6 +72,7 @@ export const InvoiceSubcategory = {
   rent: "rent",
   salaries: "salaries",
   shop_expenses: "shop_expenses",
+  item: "item",
 } as const;
 
 export interface Invoice {
@@ -160,6 +161,7 @@ export const CreateInvoiceBodySubcategory = {
   rent: "rent",
   salaries: "salaries",
   shop_expenses: "shop_expenses",
+  item: "item",
 } as const;
 
 export interface CreateInvoiceBody {
@@ -204,6 +206,7 @@ export const UpdateInvoiceBodySubcategory = {
   rent: "rent",
   salaries: "salaries",
   shop_expenses: "shop_expenses",
+  item: "item",
 } as const;
 
 export interface UpdateInvoiceBody {
@@ -279,6 +282,7 @@ export const ListInvoicesSubcategory = {
   rent: "rent",
   salaries: "salaries",
   shop_expenses: "shop_expenses",
+  item: "item",
 } as const;
 
 export type GetInvoiceStatsParams = {

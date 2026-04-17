@@ -41,7 +41,7 @@ const formSchema = z.object({
   type: z.enum(["shop", "itemized"]),
   year: z.coerce.number().int().min(1900).max(2100),
   category: z.enum(["expenses", "sales"]).nullable().optional(),
-  subcategory: z.enum(["rent", "salaries", "shop_expenses"]).nullable().optional(),
+  subcategory: z.enum(["rent", "salaries", "shop_expenses", "item"]).nullable().optional(),
   items: z.array(invoiceItemSchema).optional(),
 });
 
@@ -587,7 +587,7 @@ export default function Analyze() {
 
               {/* Action Buttons — Category + Save combined */}
               {(() => {
-                const saveWith = (category: "expenses" | "sales" | null, subcategory: "rent" | "salaries" | "shop_expenses" | null = null) => {
+                const saveWith = (category: "expenses" | "sales" | null, subcategory: "rent" | "salaries" | "shop_expenses" | "item" | null = null) => {
                   form.setValue("category", category);
                   form.setValue("subcategory", subcategory);
                   form.handleSubmit(onSubmit)();
@@ -597,6 +597,7 @@ export default function Analyze() {
                   { key: "rent" as const, label: "إيجارات", label2: "Rent" },
                   { key: "salaries" as const, label: "رواتب", label2: "Salaries" },
                   { key: "shop_expenses" as const, label: "شوب إكسبنس", label2: "Shop Expenses" },
+                  { key: "item" as const, label: "ايتم", label2: "Item" },
                 ];
 
                 return (
