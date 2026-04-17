@@ -41,6 +41,7 @@ const formSchema = z.object({
   type: z.enum(["shop", "itemized"]),
   year: z.coerce.number().int().min(1900).max(2100),
   category: z.enum(["expenses", "sales"]).nullable().optional(),
+  subcategory: z.enum(["rent", "salaries", "shop_expenses"]).nullable().optional(),
   items: z.array(invoiceItemSchema).optional(),
 });
 
@@ -77,6 +78,7 @@ export default function Analyze() {
 
   const [analyzedData, setAnalyzedData] = useState<AnalyzedInvoice | null>(null);
   const [currentProjectId] = useState(() => invoiceStore.getCurrentProjectId());
+  const [showExpensesSub, setShowExpensesSub] = useState(false);
 
   const createMutation = useCreateInvoice();
 
@@ -107,6 +109,7 @@ export default function Analyze() {
       type: "shop",
       year: new Date().getFullYear(),
       category: null,
+      subcategory: null,
       items: [],
     },
   });
@@ -134,6 +137,7 @@ export default function Analyze() {
         type: analyzedData.type as CreateInvoiceBodyType,
         year: parseInt(yearStr, 10) || new Date().getFullYear(),
         category: null,
+        subcategory: null,
         items: analyzedData.items || [],
       });
     }
@@ -147,6 +151,7 @@ export default function Analyze() {
       confidenceScore: analyzedData?.confidenceScore || 0,
       type: values.type as CreateInvoiceBodyType,
       category: values.category ?? null,
+      subcategory: values.subcategory ?? null,
       items: values.type === "itemized" ? values.items || [] : [],
     };
 
@@ -581,81 +586,111 @@ export default function Analyze() {
               )}
 
               {/* Action Buttons — Category + Save combined */}
-              <div className="space-y-3 pt-2" dir="rtl">
-                <p className="text-sm font-semibold text-foreground">
-                  اختر تصنيف الفاتورة واحفظها:
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {/* Save as Expenses */}
-                  <button
-                    type="button"
-                    disabled={createMutation.isPending}
-                    data-testid="button-save-expenses"
-                    onClick={() => {
-                      form.setValue("category", "expenses");
-                      form.handleSubmit(onSubmit)();
-                    }}
-                    className="flex items-center justify-center gap-3 p-4 rounded-xl border-2 border-red-300 bg-red-50 hover:bg-red-100 hover:border-red-500 text-red-700 font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {createMutation.isPending && form.getValues("category") === "expenses" ? (
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                    ) : (
-                      <TrendingDown className="h-5 w-5" />
+              {(() => {
+                const saveWith = (category: "expenses" | "sales" | null, subcategory: "rent" | "salaries" | "shop_expenses" | null = null) => {
+                  form.setValue("category", category);
+                  form.setValue("subcategory", subcategory);
+                  form.handleSubmit(onSubmit)();
+                };
+
+                const EXPENSE_SUBS = [
+                  { key: "rent" as const, label: "إيجارات", label2: "Rent" },
+                  { key: "salaries" as const, label: "رواتب", label2: "Salaries" },
+                  { key: "shop_expenses" as const, label: "شوب إكسبنس", label2: "Shop Expenses" },
+                ];
+
+                return (
+                  <div className="space-y-3 pt-2" dir="rtl">
+                    <p className="text-sm font-semibold text-foreground">اختر تصنيف الفاتورة واحفظها:</p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {/* Expenses Button — toggles sub-menu */}
+                      <button
+                        type="button"
+                        disabled={createMutation.isPending}
+                        data-testid="button-save-expenses"
+                        onClick={() => setShowExpensesSub((v) => !v)}
+                        className={`flex items-center justify-center gap-3 p-4 rounded-xl border-2 font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+                          showExpensesSub
+                            ? "border-red-500 bg-red-100 text-red-800"
+                            : "border-red-300 bg-red-50 hover:bg-red-100 hover:border-red-500 text-red-700"
+                        }`}
+                      >
+                        <TrendingDown className="h-5 w-5" />
+                        <span className="text-base">مصاريف</span>
+                        <span className="text-xs opacity-70">{showExpensesSub ? "▲" : "▼"}</span>
+                      </button>
+
+                      {/* Save as Sales */}
+                      <button
+                        type="button"
+                        disabled={createMutation.isPending}
+                        data-testid="button-save-sales"
+                        onClick={() => { setShowExpensesSub(false); saveWith("sales", null); }}
+                        className="flex items-center justify-center gap-3 p-4 rounded-xl border-2 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 hover:border-emerald-500 text-emerald-700 font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {createMutation.isPending && form.getValues("category") === "sales" ? (
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                        ) : (
+                          <TrendingUp className="h-5 w-5" />
+                        )}
+                        <span className="text-base">حفظ كمبيعات</span>
+                      </button>
+
+                      {/* Save without category */}
+                      <button
+                        type="button"
+                        disabled={createMutation.isPending}
+                        data-testid="button-save-confirm"
+                        onClick={() => { setShowExpensesSub(false); saveWith(null, null); }}
+                        className="flex items-center justify-center gap-3 p-4 rounded-xl border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-400 text-slate-600 font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {createMutation.isPending && !form.getValues("category") ? (
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                        ) : null}
+                        <span className="text-base">حفظ بدون تصنيف</span>
+                      </button>
+                    </div>
+
+                    {/* Expenses Sub-options */}
+                    {showExpensesSub && (
+                      <div className="grid grid-cols-3 gap-3 border-2 border-red-100 rounded-xl p-3 bg-red-50/50">
+                        <p className="col-span-3 text-xs text-red-600 font-semibold mb-1">اختر نوع المصروف:</p>
+                        {EXPENSE_SUBS.map((sub) => (
+                          <button
+                            key={sub.key}
+                            type="button"
+                            disabled={createMutation.isPending}
+                            data-testid={`button-save-expenses-${sub.key}`}
+                            onClick={() => { setShowExpensesSub(false); saveWith("expenses", sub.key); }}
+                            className="flex flex-col items-center justify-center gap-1 py-3 px-2 rounded-xl border-2 border-red-200 bg-white hover:bg-red-50 hover:border-red-400 text-red-700 font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {createMutation.isPending && form.getValues("subcategory") === sub.key ? (
+                              <Loader2 className="h-4 w-4 animate-spin mb-1" />
+                            ) : null}
+                            <span className="text-sm font-bold">{sub.label}</span>
+                            <span className="text-xs text-red-400">{sub.label2}</span>
+                          </button>
+                        ))}
+                      </div>
                     )}
-                    <span className="text-base">حفظ كمصاريف</span>
-                  </button>
 
-                  {/* Save as Sales */}
-                  <button
-                    type="button"
-                    disabled={createMutation.isPending}
-                    data-testid="button-save-sales"
-                    onClick={() => {
-                      form.setValue("category", "sales");
-                      form.handleSubmit(onSubmit)();
-                    }}
-                    className="flex items-center justify-center gap-3 p-4 rounded-xl border-2 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 hover:border-emerald-500 text-emerald-700 font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {createMutation.isPending && form.getValues("category") === "sales" ? (
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                    ) : (
-                      <TrendingUp className="h-5 w-5" />
-                    )}
-                    <span className="text-base">حفظ كمبيعات</span>
-                  </button>
-
-                  {/* Save without category */}
-                  <button
-                    type="button"
-                    disabled={createMutation.isPending}
-                    data-testid="button-save-confirm"
-                    onClick={() => {
-                      form.setValue("category", null);
-                      form.handleSubmit(onSubmit)();
-                    }}
-                    className="flex items-center justify-center gap-3 p-4 rounded-xl border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-400 text-slate-600 font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {createMutation.isPending && !form.getValues("category") ? (
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                    ) : null}
-                    <span className="text-base">حفظ بدون تصنيف</span>
-                  </button>
-                </div>
-
-                {/* Cancel */}
-                <div className="flex justify-start pt-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setLocation(currentProjectId ? `/projects/${currentProjectId}` : "/")}
-                    data-testid="button-cancel"
-                    className="text-muted-foreground"
-                  >
-                    إلغاء
-                  </Button>
-                </div>
-              </div>
+                    {/* Cancel */}
+                    <div className="flex justify-start pt-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setLocation(currentProjectId ? `/projects/${currentProjectId}` : "/")}
+                        data-testid="button-cancel"
+                        className="text-muted-foreground"
+                      >
+                        إلغاء
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Right: Raw Text + Summary */}

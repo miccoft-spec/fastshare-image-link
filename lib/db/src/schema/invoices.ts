@@ -19,6 +19,7 @@ export const invoicesTable = pgTable("invoices", {
   type: invoiceTypeEnum("type").notNull().default("shop"),
   year: integer("year").notNull(),
   category: text("category"),
+  subcategory: text("subcategory"),
   confidenceScore: numeric("confidence_score", { precision: 5, scale: 2 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

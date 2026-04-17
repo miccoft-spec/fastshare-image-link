@@ -64,6 +64,16 @@ export const InvoiceCategory = {
   sales: "sales",
 } as const;
 
+export type InvoiceSubcategory =
+  | (typeof InvoiceSubcategory)[keyof typeof InvoiceSubcategory]
+  | null;
+
+export const InvoiceSubcategory = {
+  rent: "rent",
+  salaries: "salaries",
+  shop_expenses: "shop_expenses",
+} as const;
+
 export interface Invoice {
   id: number;
   projectId?: number | null;
@@ -78,6 +88,7 @@ export interface Invoice {
   type: InvoiceType;
   year: number;
   category?: InvoiceCategory;
+  subcategory?: InvoiceSubcategory;
   confidenceScore?: number | null;
   createdAt: string;
 }
@@ -141,6 +152,16 @@ export const CreateInvoiceBodyCategory = {
   sales: "sales",
 } as const;
 
+export type CreateInvoiceBodySubcategory =
+  | (typeof CreateInvoiceBodySubcategory)[keyof typeof CreateInvoiceBodySubcategory]
+  | null;
+
+export const CreateInvoiceBodySubcategory = {
+  rent: "rent",
+  salaries: "salaries",
+  shop_expenses: "shop_expenses",
+} as const;
+
 export interface CreateInvoiceBody {
   projectId?: number | null;
   supplier: string;
@@ -153,6 +174,7 @@ export interface CreateInvoiceBody {
   type: CreateInvoiceBodyType;
   year: number;
   category?: CreateInvoiceBodyCategory;
+  subcategory?: CreateInvoiceBodySubcategory;
   confidenceScore?: number | null;
   items: CreateInvoiceItemBody[];
 }
@@ -174,6 +196,16 @@ export const UpdateInvoiceBodyCategory = {
   sales: "sales",
 } as const;
 
+export type UpdateInvoiceBodySubcategory =
+  | (typeof UpdateInvoiceBodySubcategory)[keyof typeof UpdateInvoiceBodySubcategory]
+  | null;
+
+export const UpdateInvoiceBodySubcategory = {
+  rent: "rent",
+  salaries: "salaries",
+  shop_expenses: "shop_expenses",
+} as const;
+
 export interface UpdateInvoiceBody {
   supplier?: string;
   trn?: string | null;
@@ -184,6 +216,7 @@ export interface UpdateInvoiceBody {
   currency?: string;
   type?: UpdateInvoiceBodyType;
   category?: UpdateInvoiceBodyCategory;
+  subcategory?: UpdateInvoiceBodySubcategory;
   items?: CreateInvoiceItemBody[];
 }
 
@@ -218,6 +251,7 @@ export type ListInvoicesParams = {
   year?: number;
   type?: ListInvoicesType;
   category?: ListInvoicesCategory;
+  subcategory?: ListInvoicesSubcategory;
   page?: number;
   limit?: number;
 };
@@ -236,6 +270,15 @@ export type ListInvoicesCategory =
 export const ListInvoicesCategory = {
   expenses: "expenses",
   sales: "sales",
+} as const;
+
+export type ListInvoicesSubcategory =
+  (typeof ListInvoicesSubcategory)[keyof typeof ListInvoicesSubcategory];
+
+export const ListInvoicesSubcategory = {
+  rent: "rent",
+  salaries: "salaries",
+  shop_expenses: "shop_expenses",
 } as const;
 
 export type GetInvoiceStatsParams = {
