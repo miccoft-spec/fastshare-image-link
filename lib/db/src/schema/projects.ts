@@ -7,6 +7,11 @@ export const projectsTable = pgTable("projects", {
   name: text("name").notNull(),
   description: text("description"),
   color: text("color").notNull().default("#3b82f6"),
+  businessType: text("business_type"),
+  trn: text("trn"),
+  address: text("address"),
+  email: text("email"),
+  passwordHash: text("password_hash"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

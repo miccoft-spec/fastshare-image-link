@@ -1,8 +1,13 @@
 import { Router, Request, Response } from "express";
+import { createHash } from "crypto";
 import { db, projectsTable, invoicesTable } from "@workspace/db";
 import { eq, desc, count, sum } from "drizzle-orm";
 
 const router = Router();
+
+function hashPassword(password: string): string {
+  return createHash("sha256").update(password).digest("hex");
+}
 
 async function getProjectStats(projectId: number) {
   const [stats] = await db
@@ -25,6 +30,11 @@ function formatProject(project: typeof projectsTable.$inferSelect, stats: { invo
     name: project.name,
     description: project.description ?? null,
     color: project.color,
+    businessType: project.businessType ?? null,
+    trn: project.trn ?? null,
+    address: project.address ?? null,
+    email: project.email ?? null,
+    hasPassword: !!project.passwordHash,
     createdAt: project.createdAt.toISOString(),
     invoiceCount: stats.invoiceCount,
     totalAmount: stats.totalAmount,
@@ -40,7 +50,7 @@ router.get("/", async (_req: Request, res: Response): Promise<void> => {
 });
 
 router.post("/", async (req: Request, res: Response): Promise<void> => {
-  const { name, description, color } = req.body ?? {};
+  const { name, description, color, businessType, trn, address, email, password } = req.body ?? {};
   if (!name || typeof name !== "string" || !name.trim()) {
     res.status(400).json({ error: "Project name is required" });
     return;
@@ -52,6 +62,11 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
       name: name.trim(),
       description: description ? String(description).trim() : null,
       color: color ? String(color) : "#3b82f6",
+      businessType: businessType ? String(businessType).trim() : null,
+      trn: trn ? String(trn).trim() : null,
+      address: address ? String(address).trim() : null,
+      email: email ? String(email).trim() : null,
+      passwordHash: password && String(password).trim() ? hashPassword(String(password).trim()) : null,
     })
     .returning();
 
@@ -75,15 +90,48 @@ router.get("/:id", async (req: Request, res: Response): Promise<void> => {
   res.json(formatProject(project, stats));
 });
 
+router.post("/:id/verify-password", async (req: Request, res: Response): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!id || isNaN(id)) { res.status(400).json({ error: "Invalid project ID" }); return; }
+
+  const [project] = await db.select().from(projectsTable).where(eq(projectsTable.id, id));
+  if (!project) { res.status(404).json({ error: "Project not found" }); return; }
+
+  if (!project.passwordHash) {
+    res.json({ success: true });
+    return;
+  }
+
+  const { password } = req.body ?? {};
+  if (!password) {
+    res.status(401).json({ success: false, error: "Password required" });
+    return;
+  }
+
+  const match = hashPassword(String(password)) === project.passwordHash;
+  if (match) {
+    res.json({ success: true });
+  } else {
+    res.status(401).json({ success: false, error: "Incorrect password" });
+  }
+});
+
 router.put("/:id", async (req: Request, res: Response): Promise<void> => {
   const id = Number(req.params.id);
   if (!id || isNaN(id)) { res.status(400).json({ error: "Invalid project ID" }); return; }
 
-  const { name, description, color } = req.body ?? {};
+  const { name, description, color, businessType, trn, address, email, password } = req.body ?? {};
   const updateValues: Record<string, unknown> = {};
   if (name !== undefined) updateValues.name = String(name).trim();
   if (description !== undefined) updateValues.description = description ? String(description).trim() : null;
   if (color !== undefined) updateValues.color = String(color);
+  if (businessType !== undefined) updateValues.businessType = businessType ? String(businessType).trim() : null;
+  if (trn !== undefined) updateValues.trn = trn ? String(trn).trim() : null;
+  if (address !== undefined) updateValues.address = address ? String(address).trim() : null;
+  if (email !== undefined) updateValues.email = email ? String(email).trim() : null;
+  if (password !== undefined) {
+    updateValues.passwordHash = password && String(password).trim() ? hashPassword(String(password).trim()) : null;
+  }
 
   const [updated] = await db
     .update(projectsTable)
@@ -128,8 +176,6 @@ router.get("/:id/stats", async (req: Request, res: Response): Promise<void> => {
 
   res.json({
     totalInvoices: Number(totals?.totalInvoices ?? 0),
-    shopInvoices: 0,
-    itemizedInvoices: 0,
     totalAmount: Number(totals?.totalAmount ?? 0),
     totalVat: Number(totals?.totalVat ?? 0),
     byYear: [],
