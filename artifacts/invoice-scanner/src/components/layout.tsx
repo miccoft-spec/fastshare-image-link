@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { LayoutDashboard, Receipt, Building2, FileText, Menu } from "lucide-react";
+import { LayoutDashboard, Receipt, Building2, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { GRLogoFull } from "@/components/gr-logo";
 
 const NAV_ITEMS = [
   { href: "/", label: "الشركات", labelEn: "Companies", icon: Building2 },
@@ -47,9 +48,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <aside className="hidden w-60 flex-col border-r bg-card md:flex">
         <div className="flex h-14 items-center border-b px-4 lg:h-[60px] lg:px-6">
           <Link href="/">
-            <div className="flex items-center gap-2 font-semibold text-primary cursor-pointer">
-              <FileText className="h-5 w-5" />
-              <span className="text-base">InvoiceAI</span>
+            <div className="cursor-pointer">
+              <GRLogoFull />
             </div>
           </Link>
         </div>
@@ -73,9 +73,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <SheetContent side="left" className="flex flex-col w-56">
               <div className="flex h-14 items-center border-b px-4">
                 <Link href="/" onClick={() => setIsOpen(false)}>
-                  <div className="flex items-center gap-2 font-semibold text-primary cursor-pointer">
-                    <FileText className="h-5 w-5" />
-                    <span>InvoiceAI</span>
+                  <div className="cursor-pointer">
+                    <GRLogoFull />
                   </div>
                 </Link>
               </div>
@@ -84,10 +83,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </nav>
             </SheetContent>
           </Sheet>
-          <div className="flex items-center gap-2 font-semibold text-primary">
-            <FileText className="h-5 w-5" />
-            <span>InvoiceAI</span>
-          </div>
+          <GRLogoFull />
         </header>
 
         {/* Main Content */}
