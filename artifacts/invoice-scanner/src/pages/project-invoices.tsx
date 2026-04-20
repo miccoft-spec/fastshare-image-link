@@ -12,6 +12,7 @@ import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Load
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
+import { AddExpenseDialog } from "@/components/add-expense-dialog";
 
 const CURRENT_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: CURRENT_YEAR - 2019 }, (_, i) => CURRENT_YEAR - i);
@@ -28,6 +29,7 @@ export default function ProjectInvoices() {
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [exporting, setExporting] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
+  const [showExpenseDialog, setShowExpenseDialog] = useState(false);
   const LIMIT = 20;
 
   const queryClient = useQueryClient();
@@ -183,7 +185,18 @@ export default function ProjectInvoices() {
             </SelectContent>
           </Select>
 
-          {/* Add manual invoice */}
+          {/* Add expense manually */}
+          <Button
+            size="sm"
+            onClick={() => setShowExpenseDialog(true)}
+            className="h-8 gap-1.5 bg-red-600 hover:bg-red-700 text-white"
+            data-testid="button-add-expense"
+          >
+            <TrendingDown className="h-3.5 w-3.5" />
+            إضافة مصروف
+          </Button>
+
+          {/* Add sales invoice manually */}
           <Button
             size="sm"
             onClick={() => setLocation(`/issue-invoice?projectId=${projectId}`)}
@@ -191,7 +204,7 @@ export default function ProjectInvoices() {
             data-testid="button-add-manual-invoice"
           >
             <FilePlus className="h-3.5 w-3.5" />
-            فاتورة يدوية
+            فاتورة مبيعات
           </Button>
 
           {/* Excel export */}
@@ -355,6 +368,13 @@ export default function ProjectInvoices() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Expense dialog */}
+      <AddExpenseDialog
+        open={showExpenseDialog}
+        onClose={() => setShowExpenseDialog(false)}
+        projectId={projectId}
+      />
     </div>
   );
 }
