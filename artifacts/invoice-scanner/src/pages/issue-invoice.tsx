@@ -3,6 +3,7 @@ import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { createRoot } from "react-dom/client";
+import { useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,14 +12,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, Upload, X, FileText, FileDown, ImageIcon, FileType2, Loader2, Languages } from "lucide-react";
+import { Plus, Trash2, Upload, X, FileText, FileDown, ImageIcon, FileType2, Loader2, Languages, Save, ArrowLeft, Building2 } from "lucide-react";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import {
   Document, Packer, Paragraph, Table, TableRow, TableCell,
   TextRun, HeadingLevel, AlignmentType, WidthType, BorderStyle, ShadingType,
 } from "docx";
+import { useGetProject, useCreateInvoice, getListInvoicesQueryKey } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 
 /* ─── Types ─── */
 type Lang = "ar" | "en" | "both";
@@ -285,9 +289,27 @@ async function captureInvoice(v: Partial<FormValues>, logo: string | null, total
 /* ─── Main Component ─── */
 export default function IssueInvoice() {
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
+  const searchStr = useSearch();
+  const queryClient = useQueryClient();
+
+  const projectId = (() => {
+    const params = new URLSearchParams(searchStr);
+    const v = params.get("projectId");
+    return v ? Number(v) : null;
+  })();
+
   const [logo, setLogo] = useState<string | null>(null);
   const [exporting, setExporting] = useState<"pdf" | "image" | "word" | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedInvoiceId, setSavedInvoiceId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const createInvoiceMutation = useCreateInvoice();
+
+  /* ── Load project data for pre-fill ── */
+  const { data: project } = useGetProject(projectId ?? 0, {
+    query: { enabled: !!projectId }
+  });
 
   const today = new Date().toISOString().split("T")[0];
   const form = useForm<FormValues>({
@@ -304,6 +326,70 @@ export default function IssueInvoice() {
       items: [{ description: "", descriptionEn: "", quantity: 1, unitPrice: 0, vatRate: 5 }],
     },
   });
+
+  /* ── Pre-fill company fields from project ── */
+  const projectFull = project as typeof project & { businessType?: string | null; trn?: string | null; address?: string | null; email?: string | null };
+  useEffect(() => {
+    if (!projectFull) return;
+    form.setValue("companyName", projectFull.name ?? "");
+    if (projectFull.trn) form.setValue("companyTrn", projectFull.trn);
+    if (projectFull.address) form.setValue("companyAddress", projectFull.address);
+    if (projectFull.email) form.setValue("companyEmail", projectFull.email);
+  }, [projectFull?.id]);
+
+  /* ── Save invoice to DB ── */
+  const handleSaveToDB = async () => {
+    const valid = await form.trigger();
+    if (!valid) {
+      toast({ title: "تحقق من البيانات", description: "أكمل الحقول المطلوبة أولاً.", variant: "destructive" });
+      return;
+    }
+    const v = form.getValues();
+    const year = new Date(v.invoiceDate || today).getFullYear();
+    const items = (v.items || []).map((item) => {
+      const { subtotal, vat } = calcItem(item as { quantity: number; unitPrice: number; vatRate: number });
+      return {
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        total: subtotal + vat,
+      };
+    });
+
+    setSaving(true);
+    createInvoiceMutation.mutate(
+      {
+        data: {
+          projectId: projectId ?? undefined,
+          supplier: v.clientName || v.companyName,
+          trn: v.companyTrn || null,
+          invoiceNumber: v.invoiceNumber || null,
+          date: v.invoiceDate || null,
+          total: totals.total,
+          vat: totals.vat,
+          currency: v.currency || "AED",
+          type: "itemized",
+          year,
+          category: null,
+          subcategory: null,
+          confidenceScore: 100,
+          items,
+        },
+      },
+      {
+        onSuccess: (inv) => {
+          setSavedInvoiceId(inv.id);
+          queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey({ projectId: projectId ?? undefined }) });
+          toast({ title: "✓ تم حفظ الفاتورة", description: `رقم الفاتورة: ${inv.internalNumber}` });
+          if (projectId) setLocation(`/projects/${projectId}/invoices`);
+        },
+        onError: () => {
+          toast({ title: "فشل الحفظ", description: "حدث خطأ أثناء حفظ الفاتورة.", variant: "destructive" });
+        },
+        onSettled: () => setSaving(false),
+      }
+    );
+  };
 
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "items" });
   const watchedValues = form.watch();
@@ -468,17 +554,50 @@ export default function IssueInvoice() {
     } finally { setExporting(null); }
   };
 
-  const isLoading = !!exporting;
+  const isLoading = !!exporting || saving;
 
   return (
     <div className="max-w-7xl mx-auto space-y-4 pb-10">
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">إصدار فاتورة</h1>
-          <p className="text-sm text-muted-foreground">أنشئ فاتورة احترافية وصدّرها بالصيغة التي تريد</p>
+        <div className="flex items-center gap-3">
+          {projectId && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setLocation(`/projects/${projectId}/invoices`)}
+              className="h-8 px-2 text-muted-foreground"
+            >
+              <ArrowLeft className="h-4 w-4 mr-1" />
+              {project?.name ?? "الشركة"}
+            </Button>
+          )}
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold">إصدار فاتورة</h1>
+              {projectId && project && (
+                <Badge variant="secondary" className="gap-1 text-xs">
+                  <Building2 className="h-3 w-3" />
+                  {project.name}
+                </Badge>
+              )}
+            </div>
+            <p className="text-sm text-muted-foreground">أنشئ فاتورة احترافية وصدّرها بالصيغة التي تريد</p>
+          </div>
         </div>
         <div className="flex gap-2 flex-wrap">
+          {/* Save to DB */}
+          {projectId && (
+            <Button
+              className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+              onClick={handleSaveToDB}
+              disabled={isLoading}
+              data-testid="button-save-to-db"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              حفظ في الشركة
+            </Button>
+          )}
           <Button variant="outline" className="gap-2 border-red-200 text-red-700 hover:bg-red-50" onClick={exportPDF} disabled={isLoading}>
             {exporting === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />} PDF
           </Button>

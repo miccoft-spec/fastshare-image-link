@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2, TrendingDown, TrendingUp, Trash2 } from "lucide-react";
+import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2, TrendingDown, TrendingUp, Trash2, FilePlus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
@@ -182,6 +182,17 @@ export default function ProjectInvoices() {
               <SelectItem value="itemized">مفصّلة</SelectItem>
             </SelectContent>
           </Select>
+
+          {/* Add manual invoice */}
+          <Button
+            size="sm"
+            onClick={() => setLocation(`/issue-invoice?projectId=${projectId}`)}
+            className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+            data-testid="button-add-manual-invoice"
+          >
+            <FilePlus className="h-3.5 w-3.5" />
+            فاتورة يدوية
+          </Button>
 
           {/* Excel export */}
           <Button
