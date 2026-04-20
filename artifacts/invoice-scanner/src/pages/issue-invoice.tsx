@@ -1,7 +1,8 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
+import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,37 +12,70 @@ import { Separator } from "@/components/ui/separator";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, Upload, X, FileText, FileDown, ImageIcon, FileType2, Loader2 } from "lucide-react";
+import { Plus, Trash2, Upload, X, FileText, FileDown, ImageIcon, FileType2, Loader2, Languages } from "lucide-react";
+import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import {
   Document, Packer, Paragraph, Table, TableRow, TableCell,
   TextRun, HeadingLevel, AlignmentType, WidthType, BorderStyle, ShadingType,
 } from "docx";
 
+/* ─── Types ─── */
+type Lang = "ar" | "en" | "both";
+
+const LABELS: Record<string, Record<Lang, string>> = {
+  invoice:    { ar: "فاتورة",         en: "INVOICE",          both: "فاتورة / INVOICE" },
+  billTo:     { ar: "فاتورة إلى",     en: "Bill To",          both: "فاتورة إلى / Bill To" },
+  date:       { ar: "التاريخ",         en: "Date",             both: "التاريخ / Date" },
+  due:        { ar: "تاريخ الاستحقاق", en: "Due Date",         both: "الاستحقاق / Due Date" },
+  totalDue:   { ar: "الإجمالي المستحق", en: "Total Due",       both: "الإجمالي / Total Due" },
+  desc:       { ar: "الوصف",           en: "Description",      both: "الوصف / Description" },
+  qty:        { ar: "الكمية",          en: "Qty",              both: "الكمية / Qty" },
+  price:      { ar: "السعر",           en: "Unit Price",       both: "السعر / Price" },
+  vat:        { ar: "الضريبة",         en: "VAT %",            both: "الضريبة / VAT" },
+  total:      { ar: "الإجمالي",        en: "Total",            both: "الإجمالي / Total" },
+  subtotal:   { ar: "قبل الضريبة",     en: "Subtotal",         both: "قبل الضريبة / Subtotal" },
+  vatAmt:     { ar: "ضريبة القيمة المضافة", en: "VAT Amount",  both: "الضريبة / VAT" },
+  grandTotal: { ar: "الإجمالي الكامل", en: "Grand Total",      both: "الإجمالي / Grand Total" },
+  notes:      { ar: "ملاحظات",         en: "Notes",            both: "ملاحظات / Notes" },
+  thanks:     { ar: "شكراً لتعاملكم معنا", en: "Thank you for your business", both: "شكراً لتعاملكم معنا  |  Thank you for your business" },
+  trn:        { ar: "الرقم الضريبي",   en: "TRN",              both: "TRN / الرقم الضريبي" },
+  phone:      { ar: "هاتف",            en: "Tel",              both: "Tel / هاتف" },
+};
+
+const lbl = (key: string, lang: Lang) => LABELS[key]?.[lang] ?? key;
+
 /* ─── Schema ─── */
 const itemSchema = z.object({
   description: z.string().min(1, "مطلوب"),
-  quantity: z.coerce.number().min(0.001, "يجب أن يكون > 0"),
-  unitPrice: z.coerce.number().min(0, "يجب أن يكون >= 0"),
+  descriptionEn: z.string().optional(),
+  quantity: z.coerce.number().min(0.001),
+  unitPrice: z.coerce.number().min(0),
   vatRate: z.coerce.number().min(0).max(100).default(5),
 });
 
 const formSchema = z.object({
-  companyName: z.string().min(1, "اسم الشركة مطلوب"),
+  lang: z.enum(["ar", "en", "both"]).default("both"),
+  companyName: z.string().min(1, "مطلوب"),
+  companyNameEn: z.string().optional(),
   companyTrn: z.string().optional(),
   companyAddress: z.string().optional(),
+  companyAddressEn: z.string().optional(),
   companyPhone: z.string().optional(),
   companyEmail: z.string().optional(),
-  invoiceNumber: z.string().min(1, "رقم الفاتورة مطلوب"),
-  invoiceDate: z.string().min(1, "التاريخ مطلوب"),
+  invoiceNumber: z.string().min(1, "مطلوب"),
+  invoiceDate: z.string().min(1, "مطلوب"),
   dueDate: z.string().optional(),
   currency: z.string().default("AED"),
   notes: z.string().optional(),
-  clientName: z.string().min(1, "اسم العميل مطلوب"),
+  notesEn: z.string().optional(),
+  clientName: z.string().min(1, "مطلوب"),
+  clientNameEn: z.string().optional(),
   clientTrn: z.string().optional(),
   clientAddress: z.string().optional(),
+  clientAddressEn: z.string().optional(),
   clientPhone: z.string().optional(),
-  items: z.array(itemSchema).min(1, "أضف بنداً واحداً على الأقل"),
+  items: z.array(itemSchema).min(1),
 });
 type FormValues = z.infer<typeof formSchema>;
 
@@ -53,133 +87,183 @@ function calcItem(item: { quantity: number; unitPrice: number; vatRate: number }
   return { subtotal, vat, total: subtotal + vat };
 }
 
-/* ─── PDF builder (pure jsPDF, no html2canvas) ─── */
-function buildPDF(v: Partial<FormValues>, logo: string | null, totals: { subtotal: number; vat: number; total: number }) {
-  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+function fmt(n: number) {
+  return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/* ─── Standalone Invoice HTML for export ─── */
+function InvoiceDocument({ v, logo, totals, lang }: {
+  v: Partial<FormValues>; logo: string | null;
+  totals: { subtotal: number; vat: number; total: number }; lang: Lang;
+}) {
   const currency = v.currency || "AED";
-  const fmt = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const W = 210;
-  const margin = 15;
-  let y = margin;
+  const dir = lang === "en" ? "ltr" : "rtl";
+  const fontDir = lang === "en" ? "left" : "right";
 
-  /* helpers */
-  const line = (x1: number, y1: number, x2: number, y2: number, color = "#e2e8f0") => {
-    doc.setDrawColor(color);
-    doc.line(x1, y1, x2, y2);
-  };
-  const rect = (x: number, ry: number, w: number, h: number, fill: string) => {
-    doc.setFillColor(fill);
-    doc.rect(x, ry, w, h, "F");
-  };
-  const text = (str: string, x: number, ty: number, opts?: { size?: number; bold?: boolean; color?: string; align?: "left" | "right" | "center" }) => {
-    doc.setFontSize(opts?.size ?? 10);
-    doc.setFont("helvetica", opts?.bold ? "bold" : "normal");
-    doc.setTextColor(opts?.color ?? "#1a1a1a");
-    doc.text(str, x, ty, { align: opts?.align ?? "left" });
-  };
+  const items = (v.items || []) as Array<{ description: string; descriptionEn?: string; quantity: number; unitPrice: number; vatRate: number }>;
 
-  /* ── Header band ── */
-  rect(0, 0, W, 28, "#1e293b");
-  text("INVOICE / فاتورة", W / 2, 11, { size: 16, bold: true, color: "#ffffff", align: "center" });
-  text(`No: ${v.invoiceNumber || ""}`, W / 2, 19, { size: 9, color: "#94a3b8", align: "center" });
-  text(`Date: ${v.invoiceDate || ""}${v.dueDate ? "   |   Due: " + v.dueDate : ""}`, W / 2, 25, { size: 8, color: "#94a3b8", align: "center" });
-  y = 34;
+  const companyDisplay = lang === "en"
+    ? (v.companyNameEn || v.companyName || "Company")
+    : lang === "ar"
+    ? (v.companyName || "الشركة")
+    : [v.companyName, v.companyNameEn].filter(Boolean).join(" / ") || "الشركة";
 
-  /* ── Logo + company ── */
-  let logoBottom = y;
-  if (logo && logo.startsWith("data:image")) {
-    try {
-      const ext = logo.includes("data:image/png") ? "PNG" : "JPEG";
-      doc.addImage(logo, ext, margin, y, 30, 20, undefined, "FAST");
-      logoBottom = y + 22;
-    } catch { /* skip logo on error */ }
-  }
-  const cx = margin + (logo ? 34 : 0);
-  text(v.companyName || "Company", cx, y + 5, { size: 11, bold: true });
-  if (v.companyTrn) text(`TRN: ${v.companyTrn}`, cx, y + 10, { size: 8, color: "#64748b" });
-  if (v.companyAddress) text(v.companyAddress, cx, y + 15, { size: 8, color: "#64748b" });
-  if (v.companyPhone) text(`Tel: ${v.companyPhone}`, cx, y + 20, { size: 8, color: "#64748b" });
-  if (v.companyEmail) text(v.companyEmail, cx, y + 25, { size: 8, color: "#64748b" });
-  y = Math.max(logoBottom, y + 28) + 4;
+  const clientDisplay = lang === "en"
+    ? (v.clientNameEn || v.clientName || "Client")
+    : lang === "ar"
+    ? (v.clientName || "العميل")
+    : [v.clientName, v.clientNameEn].filter(Boolean).join(" / ") || "العميل";
 
-  line(margin, y, W - margin, y);
-  y += 6;
+  const companyAddr = lang === "en"
+    ? (v.companyAddressEn || v.companyAddress || "")
+    : lang === "ar"
+    ? (v.companyAddress || "")
+    : [v.companyAddress, v.companyAddressEn].filter(Boolean).join(" | ") || "";
 
-  /* ── Bill To + Total box ── */
-  rect(margin, y, 85, 28, "#f8fafc");
-  text("Bill To / فاتورة إلى", margin + 3, y + 6, { size: 8, bold: true, color: "#64748b" });
-  text(v.clientName || "Client", margin + 3, y + 12, { size: 10, bold: true });
-  if (v.clientTrn) text(`TRN: ${v.clientTrn}`, margin + 3, y + 17, { size: 8, color: "#64748b" });
-  if (v.clientAddress) text(v.clientAddress, margin + 3, y + 22, { size: 8, color: "#64748b" });
-  if (v.clientPhone) text(`Tel: ${v.clientPhone}`, margin + 3, y + 27, { size: 8, color: "#64748b" });
+  const clientAddr = lang === "en"
+    ? (v.clientAddressEn || v.clientAddress || "")
+    : lang === "ar"
+    ? (v.clientAddress || "")
+    : [v.clientAddress, v.clientAddressEn].filter(Boolean).join(" | ") || "";
 
-  rect(W - margin - 70, y, 70, 28, "#2563eb");
-  text("Total Due", W - margin - 35, y + 7, { size: 8, color: "#bfdbfe", align: "center" });
-  text(`${fmt(totals.total)}`, W - margin - 35, y + 17, { size: 14, bold: true, color: "#ffffff", align: "center" });
-  text(currency, W - margin - 35, y + 23, { size: 8, color: "#93c5fd", align: "center" });
-  y += 34;
+  const notesDisplay = lang === "en"
+    ? (v.notesEn || v.notes || "")
+    : lang === "ar"
+    ? (v.notes || "")
+    : [v.notes, v.notesEn].filter(Boolean).join("\n") || "";
 
-  /* ── Items table ── */
-  rect(margin, y, W - 2 * margin, 7, "#1e293b");
-  const cols = [margin + 2, margin + 85, margin + 105, margin + 125, margin + 147];
-  const headers = ["Description / الوصف", "Qty", "Unit Price", "VAT %", "Total"];
-  const aligns: ("left" | "right" | "center")[] = ["left", "center", "right", "center", "right"];
-  headers.forEach((h, i) => text(h, cols[i], y + 5, { size: 7.5, bold: true, color: "#ffffff", align: aligns[i] }));
-  y += 9;
+  return (
+    <div dir={dir} style={{ fontFamily: "Arial, 'Segoe UI', sans-serif", color: "#1a1a1a", background: "#fff", width: "794px", minHeight: "1000px", padding: "40px", boxSizing: "border-box", fontSize: "13px" }}>
+      {/* Header band */}
+      <div style={{ background: "#1e293b", color: "#fff", padding: "20px 24px", borderRadius: "10px", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "24px" }}>
+        <div>
+          {logo && <img src={logo} alt="logo" style={{ height: "48px", maxWidth: "140px", objectFit: "contain", marginBottom: "8px", display: "block" }} crossOrigin="anonymous" />}
+          <div style={{ fontWeight: "700", fontSize: "16px" }}>{companyDisplay}</div>
+          {v.companyTrn && <div style={{ fontSize: "11px", opacity: 0.7 }}>{lbl("trn", lang)}: {v.companyTrn}</div>}
+          {companyAddr && <div style={{ fontSize: "11px", opacity: 0.7 }}>{companyAddr}</div>}
+          {v.companyPhone && <div style={{ fontSize: "11px", opacity: 0.7 }}>{lbl("phone", lang)}: {v.companyPhone}</div>}
+          {v.companyEmail && <div style={{ fontSize: "11px", opacity: 0.7 }}>{v.companyEmail}</div>}
+        </div>
+        <div style={{ textAlign: lang === "ar" ? "left" : "right" }}>
+          <div style={{ fontSize: "28px", fontWeight: "900", letterSpacing: "-1px" }}>{lbl("invoice", lang)}</div>
+          <div style={{ fontFamily: "monospace", fontSize: "12px", opacity: 0.7, marginTop: "4px" }}>#{v.invoiceNumber || ""}</div>
+          <div style={{ fontSize: "11px", opacity: 0.7, marginTop: "6px" }}>
+            {lbl("date", lang)}: <strong style={{ color: "#fff" }}>{v.invoiceDate || ""}</strong>
+          </div>
+          {v.dueDate && <div style={{ fontSize: "11px", opacity: 0.7 }}>{lbl("due", lang)}: <strong style={{ color: "#fff" }}>{v.dueDate}</strong></div>}
+        </div>
+      </div>
 
-  const items = (v.items || []) as Array<{ description: string; quantity: number; unitPrice: number; vatRate: number }>;
-  items.forEach((item, idx) => {
-    const { subtotal } = calcItem(item);
-    if (idx % 2 === 0) rect(margin, y - 1, W - 2 * margin, 7, "#f8fafc");
-    const rowVals = [
-      item.description || "",
-      String(item.quantity ?? ""),
-      fmt(item.unitPrice ?? 0),
-      `${item.vatRate ?? 0}%`,
-      fmt(subtotal),
-    ];
-    rowVals.forEach((v, i) => text(v, cols[i], y + 4.5, { size: 8.5, align: aligns[i] }));
-    y += 7;
-    if (y > 270) { doc.addPage(); y = 20; }
+      {/* Bill-to + Total */}
+      <div style={{ display: "flex", gap: "16px", marginBottom: "24px" }}>
+        <div style={{ flex: 1, background: "#f8fafc", borderRadius: "8px", padding: "16px" }}>
+          <div style={{ fontSize: "10px", fontWeight: "700", textTransform: "uppercase", letterSpacing: "0.08em", color: "#94a3b8", marginBottom: "8px" }}>{lbl("billTo", lang)}</div>
+          <div style={{ fontWeight: "700", fontSize: "15px", marginBottom: "4px" }}>{clientDisplay}</div>
+          {v.clientTrn && <div style={{ fontSize: "11px", color: "#64748b" }}>{lbl("trn", lang)}: {v.clientTrn}</div>}
+          {clientAddr && <div style={{ fontSize: "11px", color: "#64748b" }}>{clientAddr}</div>}
+          {v.clientPhone && <div style={{ fontSize: "11px", color: "#64748b" }}>{lbl("phone", lang)}: {v.clientPhone}</div>}
+        </div>
+        <div style={{ width: "200px", background: "#2563eb", borderRadius: "8px", padding: "16px", color: "#fff", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
+          <div style={{ fontSize: "10px", fontWeight: "700", opacity: 0.7, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "6px" }}>{lbl("totalDue", lang)}</div>
+          <div style={{ fontSize: "26px", fontWeight: "900" }}>{fmt(totals.total)}</div>
+          <div style={{ fontSize: "12px", opacity: 0.7 }}>{currency}</div>
+        </div>
+      </div>
+
+      {/* Items table */}
+      <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "20px" }}>
+        <thead>
+          <tr style={{ background: "#1e293b", color: "#fff" }}>
+            <th style={{ padding: "10px 12px", textAlign: fontDir as "left" | "right", fontWeight: "600", fontSize: "12px", width: "40%" }}>{lbl("desc", lang)}</th>
+            <th style={{ padding: "10px 8px", textAlign: "center", fontWeight: "600", fontSize: "12px", width: "10%" }}>{lbl("qty", lang)}</th>
+            <th style={{ padding: "10px 8px", textAlign: "center", fontWeight: "600", fontSize: "12px", width: "16%" }}>{lbl("price", lang)}</th>
+            <th style={{ padding: "10px 8px", textAlign: "center", fontWeight: "600", fontSize: "12px", width: "10%" }}>{lbl("vat", lang)}</th>
+            <th style={{ padding: "10px 12px", textAlign: lang === "en" ? "right" : "left", fontWeight: "600", fontSize: "12px", width: "24%" }}>{lbl("total", lang)}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item, i) => {
+            const { subtotal } = calcItem(item);
+            const desc = lang === "en"
+              ? (item.descriptionEn || item.description)
+              : lang === "ar"
+              ? item.description
+              : [item.description, item.descriptionEn].filter(Boolean).join(" / ");
+            return (
+              <tr key={i} style={{ background: i % 2 === 0 ? "#ffffff" : "#f8fafc" }}>
+                <td style={{ padding: "9px 12px", textAlign: fontDir as "left" | "right", fontSize: "13px" }}>{desc}</td>
+                <td style={{ padding: "9px 8px", textAlign: "center", color: "#475569", fontSize: "13px" }}>{item.quantity}</td>
+                <td style={{ padding: "9px 8px", textAlign: "center", fontFamily: "monospace", color: "#475569", fontSize: "13px" }}>{fmt(item.unitPrice || 0)}</td>
+                <td style={{ padding: "9px 8px", textAlign: "center", color: "#64748b", fontSize: "13px" }}>{item.vatRate || 0}%</td>
+                <td style={{ padding: "9px 12px", textAlign: lang === "en" ? "right" : "left", fontFamily: "monospace", fontWeight: "600", fontSize: "13px" }}>{fmt(subtotal)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      {/* Totals */}
+      <div style={{ display: "flex", justifyContent: lang === "en" ? "flex-end" : "flex-start" }}>
+        <div style={{ width: "260px" }}>
+          {[
+            [lbl("subtotal", lang), fmt(totals.subtotal) + " " + currency],
+            [lbl("vatAmt", lang), fmt(totals.vat) + " " + currency],
+          ].map(([label, val], i) => (
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", color: "#64748b", fontSize: "12px" }}>
+              <span>{label}</span><span style={{ fontFamily: "monospace" }}>{val}</span>
+            </div>
+          ))}
+          <div style={{ height: "1px", background: "#cbd5e1", margin: "6px 0" }} />
+          <div style={{ display: "flex", justifyContent: "space-between", background: "#f1f5f9", borderRadius: "6px", padding: "8px 10px", fontWeight: "700", fontSize: "14px" }}>
+            <span>{lbl("grandTotal", lang)}</span>
+            <span style={{ fontFamily: "monospace", color: "#2563eb" }}>{fmt(totals.total)} {currency}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Notes */}
+      {notesDisplay && (
+        <div style={{ background: "#fefce8", border: "1px solid #fde68a", borderRadius: "8px", padding: "12px 16px", marginTop: "20px" }}>
+          <div style={{ fontSize: "10px", fontWeight: "700", textTransform: "uppercase", letterSpacing: "0.08em", color: "#92400e", marginBottom: "6px" }}>{lbl("notes", lang)}</div>
+          <div style={{ fontSize: "12px", color: "#78350f", whiteSpace: "pre-wrap" }}>{notesDisplay}</div>
+        </div>
+      )}
+
+      {/* Footer */}
+      <div style={{ marginTop: "32px", paddingTop: "12px", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", color: "#94a3b8", fontSize: "10px" }}>
+        <span>{companyDisplay}</span>
+        <span>{lbl("thanks", lang)}</span>
+      </div>
+    </div>
+  );
+}
+
+/* ─── Capture invoice to canvas (off-screen) ─── */
+async function captureInvoice(v: Partial<FormValues>, logo: string | null, totals: { subtotal: number; vat: number; total: number }) {
+  const lang = (v.lang || "both") as Lang;
+  const wrapper = document.createElement("div");
+  wrapper.style.cssText = "position:fixed;left:-9999px;top:-9999px;z-index:-1;";
+  document.body.appendChild(wrapper);
+
+  const root = createRoot(wrapper);
+  await new Promise<void>((resolve) => {
+    root.render(<InvoiceDocument v={v} logo={logo} totals={totals} lang={lang} />);
+    setTimeout(resolve, 400);
   });
-  line(margin, y, W - margin, y);
-  y += 6;
 
-  /* ── Totals ── */
-  const totX = W - margin - 70;
-  const totRows = [
-    ["Subtotal", fmt(totals.subtotal) + " " + currency],
-    ["VAT", fmt(totals.vat) + " " + currency],
-  ];
-  totRows.forEach(([label, val]) => {
-    text(label, totX, y + 4, { size: 9, color: "#64748b" });
-    text(val, W - margin, y + 4, { size: 9, color: "#64748b", align: "right" });
-    y += 6;
-  });
-  line(totX, y, W - margin, y, "#94a3b8");
-  y += 4;
-  rect(totX, y, W - margin - totX, 8, "#f1f5f9");
-  text("Grand Total", totX + 2, y + 5.5, { size: 10, bold: true });
-  text(`${fmt(totals.total)} ${currency}`, W - margin - 2, y + 5.5, { size: 10, bold: true, color: "#2563eb", align: "right" });
-  y += 12;
-
-  /* ── Notes ── */
-  if (v.notes) {
-    rect(margin, y, W - 2 * margin, 14, "#fefce8");
-    doc.setDrawColor("#fde68a");
-    doc.rect(margin, y, W - 2 * margin, 14);
-    text("Notes / ملاحظات:", margin + 3, y + 5, { size: 8, bold: true, color: "#92400e" });
-    text(v.notes.substring(0, 100), margin + 3, y + 10, { size: 8, color: "#78350f" });
-    y += 17;
+  try {
+    const canvas = await html2canvas(wrapper.firstChild as HTMLElement, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: "#ffffff",
+      logging: false,
+    });
+    return canvas;
+  } finally {
+    root.unmount();
+    document.body.removeChild(wrapper);
   }
-
-  /* ── Footer ── */
-  y = 285;
-  line(margin, y, W - margin, y);
-  text(v.companyName || "", margin, y + 5, { size: 8, color: "#94a3b8" });
-  text("Thank you for your business  شكراً لتعاملكم معنا", W / 2, y + 5, { size: 8, color: "#94a3b8", align: "center" });
-
-  return doc;
 }
 
 /* ─── Main Component ─── */
@@ -193,18 +277,21 @@ export default function IssueInvoice() {
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      companyName: "", companyTrn: "", companyAddress: "", companyPhone: "", companyEmail: "",
+      lang: "both",
+      companyName: "", companyNameEn: "", companyTrn: "", companyAddress: "", companyAddressEn: "",
+      companyPhone: "", companyEmail: "",
       invoiceNumber: `INV-${new Date().getFullYear()}-0001`,
-      invoiceDate: today, dueDate: "", currency: "AED", notes: "",
-      clientName: "", clientTrn: "", clientAddress: "", clientPhone: "",
-      items: [{ description: "", quantity: 1, unitPrice: 0, vatRate: 5 }],
+      invoiceDate: today, dueDate: "", currency: "AED",
+      notes: "", notesEn: "",
+      clientName: "", clientNameEn: "", clientTrn: "", clientAddress: "", clientAddressEn: "", clientPhone: "",
+      items: [{ description: "", descriptionEn: "", quantity: 1, unitPrice: 0, vatRate: 5 }],
     },
   });
 
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "items" });
   const watchedValues = form.watch();
+  const lang = (watchedValues.lang || "both") as Lang;
   const currency = watchedValues.currency || "AED";
-  const fmt = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const invNum = watchedValues.invoiceNumber || "invoice";
 
   const totals = (watchedValues.items || []).reduce(
@@ -231,9 +318,31 @@ export default function IssueInvoice() {
   const exportPDF = async () => {
     setExporting("pdf");
     try {
-      const doc = buildPDF(watchedValues, logo, totals);
-      doc.save(`${invNum}.pdf`);
-      toast({ title: "تم تصدير PDF", description: `${invNum}.pdf` });
+      const canvas = await captureInvoice(watchedValues, logo, totals);
+      const imgData = canvas.toDataURL("image/png");
+      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const imgW = pageW;
+      const imgH = (canvas.height * imgW) / canvas.width;
+      if (imgH <= pageH) {
+        pdf.addImage(imgData, "PNG", 0, 0, imgW, imgH);
+      } else {
+        let srcY = 0;
+        while (srcY < canvas.height) {
+          const sliceH = (pageH / imgW) * canvas.width;
+          const sliceCanvas = document.createElement("canvas");
+          sliceCanvas.width = canvas.width;
+          sliceCanvas.height = Math.min(sliceH, canvas.height - srcY);
+          const ctx = sliceCanvas.getContext("2d")!;
+          ctx.drawImage(canvas, 0, srcY, canvas.width, sliceCanvas.height, 0, 0, canvas.width, sliceCanvas.height);
+          if (srcY > 0) pdf.addPage();
+          pdf.addImage(sliceCanvas.toDataURL("image/png"), "PNG", 0, 0, imgW, (sliceCanvas.height * imgW) / canvas.width);
+          srcY += sliceH;
+        }
+      }
+      pdf.save(`${invNum}.pdf`);
+      toast({ title: "✓ تم تصدير PDF", description: `${invNum}.pdf` });
     } catch (err) {
       console.error(err);
       toast({ title: "فشل تصدير PDF", variant: "destructive" });
@@ -243,45 +352,19 @@ export default function IssueInvoice() {
   const exportImage = async () => {
     setExporting("image");
     try {
-      const doc = buildPDF(watchedValues, logo, totals);
-      const pdfBlob = doc.output("blob");
-      /* Convert first page to image via canvas */
-      const url = URL.createObjectURL(pdfBlob);
-      /* Use the jsPDF canvas output instead */
-      const imgData = doc.output("datauristring");
-      /* Build a canvas from the PDF data URI using an img element */
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = reject;
-        /* Use PNG output from jsPDF directly */
-        img.src = imgData;
-      });
-      URL.revokeObjectURL(url);
-
-      /* Fallback: render PDF page to canvas using native approach */
-      const canvas = document.createElement("canvas");
-      canvas.width = 794;
-      canvas.height = 1123;
-      const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const canvas = await captureInvoice(watchedValues, logo, totals);
       canvas.toBlob((blob) => {
-        if (!blob) { toast({ title: "فشل تصدير الصورة", variant: "destructive" }); return; }
+        if (!blob) return;
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
         a.download = `${invNum}.png`;
         a.click();
         URL.revokeObjectURL(a.href);
-        toast({ title: "تم تصدير الصورة", description: `${invNum}.png` });
       }, "image/png");
+      toast({ title: "✓ تم تصدير الصورة", description: `${invNum}.png` });
     } catch (err) {
       console.error(err);
-      /* Fallback: just save as PDF if image fails */
-      toast({ title: "جارٍ التصدير كـ PDF بدلاً من الصورة", description: "سيتم حفظ ملف PDF" });
-      const doc = buildPDF(watchedValues, logo, totals);
-      doc.save(`${invNum}.pdf`);
+      toast({ title: "فشل تصدير الصورة", variant: "destructive" });
     } finally { setExporting(null); }
   };
 
@@ -289,28 +372,28 @@ export default function IssueInvoice() {
     setExporting("word");
     try {
       const v = watchedValues;
-      const items = (v.items || []) as Array<{ description: string; quantity: number; unitPrice: number; vatRate: number }>;
+      const items = (v.items || []) as Array<{ description: string; descriptionEn?: string; quantity: number; unitPrice: number; vatRate: number }>;
+      const companyLine = lang === "en" ? (v.companyNameEn || v.companyName || "") : lang === "ar" ? (v.companyName || "") : [v.companyName, v.companyNameEn].filter(Boolean).join(" / ");
+      const clientLine = lang === "en" ? (v.clientNameEn || v.clientName || "") : lang === "ar" ? (v.clientName || "") : [v.clientName, v.clientNameEn].filter(Boolean).join(" / ");
+
+      const mkPara = (t: string, bold = false, size = 22) =>
+        new Paragraph({ children: [new TextRun({ text: t, bold, size })], spacing: { after: 60 } });
+      const spacer = new Paragraph({ text: " ", spacing: { after: 100 } });
 
       const headerRow = new TableRow({
-        children: ["الوصف", "الكمية", "السعر", "الضريبة %", "الإجمالي"].map((h) =>
+        children: [lbl("desc", lang), lbl("qty", lang), lbl("price", lang), lbl("vat", lang), lbl("total", lang)].map((h) =>
           new TableCell({
             children: [new Paragraph({ children: [new TextRun({ text: h, bold: true, color: "FFFFFF" })] })],
             shading: { type: ShadingType.SOLID, color: "1e293b" },
             width: { size: 20, type: WidthType.PERCENTAGE },
-            borders: {
-              top: { style: BorderStyle.NONE, size: 0 },
-              bottom: { style: BorderStyle.NONE, size: 0 },
-              left: { style: BorderStyle.NONE, size: 0 },
-              right: { style: BorderStyle.NONE, size: 0 },
-            },
           })
         ),
       });
-
       const itemRows = items.map((item, i) => {
         const { subtotal } = calcItem(item);
+        const desc = lang === "en" ? (item.descriptionEn || item.description) : lang === "ar" ? item.description : [item.description, item.descriptionEn].filter(Boolean).join(" / ");
         return new TableRow({
-          children: [item.description, String(item.quantity), fmt(item.unitPrice || 0), `${item.vatRate || 0}%`, fmt(subtotal)].map((val) =>
+          children: [desc, String(item.quantity), fmt(item.unitPrice || 0), `${item.vatRate || 0}%`, fmt(subtotal)].map((val) =>
             new TableCell({
               children: [new Paragraph({ children: [new TextRun({ text: val, size: 20 })] })],
               shading: { type: ShadingType.SOLID, color: i % 2 === 0 ? "FFFFFF" : "F8FAFC" },
@@ -320,42 +403,36 @@ export default function IssueInvoice() {
         });
       });
 
-      const mkPara = (t: string, bold = false, size = 22) =>
-        new Paragraph({ children: [new TextRun({ text: t, bold, size })] });
-      const spacer = new Paragraph({ text: " " });
-
       const wordDoc = new Document({
         sections: [{
           children: [
-            new Paragraph({ text: "INVOICE / فاتورة", heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER, spacing: { after: 200 } }),
+            new Paragraph({ text: lbl("invoice", lang), heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER, spacing: { after: 200 } }),
             mkPara("─".repeat(60)),
             spacer,
-            mkPara("بيانات الشركة", true, 28),
-            mkPara(`الاسم: ${v.companyName || ""}`),
-            ...(v.companyTrn ? [mkPara(`TRN: ${v.companyTrn}`)] : []),
-            ...(v.companyAddress ? [mkPara(`العنوان: ${v.companyAddress}`)] : []),
-            ...(v.companyPhone ? [mkPara(`الهاتف: ${v.companyPhone}`)] : []),
-            ...(v.companyEmail ? [mkPara(`البريد: ${v.companyEmail}`)] : []),
+            mkPara(companyLine, true, 28),
+            ...(v.companyTrn ? [mkPara(`${lbl("trn", lang)}: ${v.companyTrn}`)] : []),
+            ...(v.companyAddress ? [mkPara(lang === "en" ? (v.companyAddressEn || v.companyAddress) : v.companyAddress)] : []),
+            ...(v.companyPhone ? [mkPara(`${lbl("phone", lang)}: ${v.companyPhone}`)] : []),
+            ...(v.companyEmail ? [mkPara(v.companyEmail)] : []),
             spacer,
-            mkPara("بيانات الفاتورة", true, 28),
-            mkPara(`رقم الفاتورة: ${v.invoiceNumber || ""}`),
-            mkPara(`التاريخ: ${v.invoiceDate || ""}`),
-            ...(v.dueDate ? [mkPara(`تاريخ الاستحقاق: ${v.dueDate}`)] : []),
-            mkPara(`العملة: ${v.currency || "AED"}`),
+            mkPara(`${lbl("invoice", lang)} #: ${v.invoiceNumber || ""}`),
+            mkPara(`${lbl("date", lang)}: ${v.invoiceDate || ""}`),
+            ...(v.dueDate ? [mkPara(`${lbl("due", lang)}: ${v.dueDate}`)] : []),
+            mkPara(`${v.currency || "AED"}`),
             spacer,
-            mkPara("بيانات العميل / المورد", true, 28),
-            mkPara(`الاسم: ${v.clientName || ""}`),
-            ...(v.clientTrn ? [mkPara(`TRN: ${v.clientTrn}`)] : []),
-            ...(v.clientAddress ? [mkPara(`العنوان: ${v.clientAddress}`)] : []),
-            ...(v.clientPhone ? [mkPara(`الهاتف: ${v.clientPhone}`)] : []),
+            mkPara(lbl("billTo", lang), true, 26),
+            mkPara(clientLine, true, 24),
+            ...(v.clientTrn ? [mkPara(`${lbl("trn", lang)}: ${v.clientTrn}`)] : []),
+            ...(v.clientAddress ? [mkPara(lang === "en" ? (v.clientAddressEn || v.clientAddress) : v.clientAddress)] : []),
             spacer,
-            mkPara("البنود", true, 28),
             new Table({ rows: [headerRow, ...itemRows], width: { size: 100, type: WidthType.PERCENTAGE } }),
             spacer,
-            new Paragraph({ children: [new TextRun({ text: `المجموع قبل الضريبة: ${fmt(totals.subtotal)} ${currency}`, size: 22 })], alignment: AlignmentType.RIGHT }),
-            new Paragraph({ children: [new TextRun({ text: `ضريبة القيمة المضافة: ${fmt(totals.vat)} ${currency}`, size: 22 })], alignment: AlignmentType.RIGHT }),
-            new Paragraph({ children: [new TextRun({ text: `الإجمالي الكامل: ${fmt(totals.total)} ${currency}`, bold: true, size: 26 })], alignment: AlignmentType.RIGHT }),
-            ...(v.notes ? [spacer, mkPara("ملاحظات:", true), mkPara(v.notes)] : []),
+            new Paragraph({ children: [new TextRun({ text: `${lbl("subtotal", lang)}: ${fmt(totals.subtotal)} ${currency}`, size: 22 })], alignment: AlignmentType.RIGHT }),
+            new Paragraph({ children: [new TextRun({ text: `${lbl("vatAmt", lang)}: ${fmt(totals.vat)} ${currency}`, size: 22 })], alignment: AlignmentType.RIGHT }),
+            new Paragraph({ children: [new TextRun({ text: `${lbl("grandTotal", lang)}: ${fmt(totals.total)} ${currency}`, bold: true, size: 26 })], alignment: AlignmentType.RIGHT }),
+            ...(v.notes || v.notesEn ? [spacer, mkPara(`${lbl("notes", lang)}:`, true), mkPara(lang === "en" ? (v.notesEn || v.notes || "") : lang === "ar" ? (v.notes || "") : [v.notes, v.notesEn].filter(Boolean).join("\n"))] : []),
+            spacer,
+            new Paragraph({ children: [new TextRun({ text: lbl("thanks", lang), size: 20, color: "94a3b8" })], alignment: AlignmentType.CENTER }),
           ],
         }],
       });
@@ -366,14 +443,15 @@ export default function IssueInvoice() {
       a.download = `${invNum}.docx`;
       a.click();
       URL.revokeObjectURL(a.href);
-      toast({ title: "تم تصدير Word", description: `${invNum}.docx` });
+      toast({ title: "✓ تم تصدير Word", description: `${invNum}.docx` });
     } catch (err) {
       console.error(err);
       toast({ title: "فشل تصدير Word", variant: "destructive" });
     } finally { setExporting(null); }
   };
 
-  /* ─── UI ─── */
+  const isLoading = !!exporting;
+
   return (
     <div className="max-w-7xl mx-auto space-y-4 pb-10">
       {/* Header */}
@@ -383,32 +461,14 @@ export default function IssueInvoice() {
           <p className="text-sm text-muted-foreground">أنشئ فاتورة احترافية وصدّرها بالصيغة التي تريد</p>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <Button
-            variant="outline"
-            className="gap-2 border-red-200 text-red-700 hover:bg-red-50"
-            onClick={exportPDF}
-            disabled={!!exporting}
-          >
-            {exporting === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-            PDF
+          <Button variant="outline" className="gap-2 border-red-200 text-red-700 hover:bg-red-50" onClick={exportPDF} disabled={isLoading}>
+            {exporting === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />} PDF
           </Button>
-          <Button
-            variant="outline"
-            className="gap-2 border-blue-200 text-blue-700 hover:bg-blue-50"
-            onClick={exportImage}
-            disabled={!!exporting}
-          >
-            {exporting === "image" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
-            صورة PNG
+          <Button variant="outline" className="gap-2 border-blue-200 text-blue-700 hover:bg-blue-50" onClick={exportImage} disabled={isLoading}>
+            {exporting === "image" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />} PNG
           </Button>
-          <Button
-            variant="outline"
-            className="gap-2 border-indigo-200 text-indigo-700 hover:bg-indigo-50"
-            onClick={exportWord}
-            disabled={!!exporting}
-          >
-            {exporting === "word" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileType2 className="h-4 w-4" />}
-            Word
+          <Button variant="outline" className="gap-2 border-indigo-200 text-indigo-700 hover:bg-indigo-50" onClick={exportWord} disabled={isLoading}>
+            {exporting === "word" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileType2 className="h-4 w-4" />} Word
           </Button>
         </div>
       </div>
@@ -417,16 +477,40 @@ export default function IssueInvoice() {
         {/* ── Form ── */}
         <div className="space-y-4">
           <Form {...form}>
+            {/* Language Toggle */}
+            <Card className="border-blue-100 bg-blue-50/40">
+              <CardContent className="pt-4 pb-3">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <div className="flex items-center gap-1.5 text-sm font-medium text-blue-800">
+                    <Languages className="h-4 w-4" />
+                    لغة الفاتورة
+                  </div>
+                  <FormField control={form.control} name="lang" render={({ field }) => (
+                    <div className="flex gap-1">
+                      {(["ar", "both", "en"] as Lang[]).map((l) => (
+                        <button
+                          key={l}
+                          type="button"
+                          onClick={() => field.onChange(l)}
+                          className={`px-3 py-1 rounded-full text-sm font-medium transition border ${field.value === l ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-600 border-slate-200 hover:border-blue-300"}`}
+                        >
+                          {l === "ar" ? "عربي فقط" : l === "en" ? "English Only" : "ثنائي / Bilingual"}
+                        </button>
+                      ))}
+                    </div>
+                  )} />
+                </div>
+              </CardContent>
+            </Card>
+
             {/* Company */}
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <FileText className="h-4 w-4" />بيانات شركتك
-                </CardTitle>
+                <CardTitle className="text-sm font-semibold flex items-center gap-2"><FileText className="h-4 w-4" />بيانات شركتك / Company Info</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">اللوجو</Label>
+                  <Label className="text-xs text-muted-foreground">اللوجو / Logo</Label>
                   {logo ? (
                     <div className="flex items-center gap-3">
                       <img src={logo} alt="logo" className="h-16 w-auto max-w-[140px] object-contain rounded border p-1" />
@@ -436,44 +520,55 @@ export default function IssueInvoice() {
                       </Button>
                     </div>
                   ) : (
-                    <div className="border-2 border-dashed rounded-lg p-4 text-center cursor-pointer hover:bg-muted/30 transition"
-                      onClick={() => fileInputRef.current?.click()}>
+                    <div className="border-2 border-dashed rounded-lg p-4 text-center cursor-pointer hover:bg-muted/30 transition" onClick={() => fileInputRef.current?.click()}>
                       <Upload className="h-6 w-6 text-muted-foreground mx-auto mb-1" />
-                      <p className="text-xs text-muted-foreground">انقر لرفع اللوجو (PNG / JPG / SVG)</p>
+                      <p className="text-xs text-muted-foreground">انقر لرفع اللوجو / Click to upload (PNG / JPG / SVG)</p>
                       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} />
                     </div>
                   )}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <FormField control={form.control} name="companyName" render={({ field }) => (
-                    <FormItem className="col-span-2">
-                      <FormLabel className="text-xs">اسم الشركة *</FormLabel>
-                      <FormControl><Input {...field} dir="auto" placeholder="مثال: GR الطريق" /></FormControl>
+                    <FormItem>
+                      <FormLabel className="text-xs">اسم الشركة (عربي) *</FormLabel>
+                      <FormControl><Input {...field} dir="rtl" placeholder="اسم الشركة" /></FormControl>
                       <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="companyNameEn" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">Company Name (EN)</FormLabel>
+                      <FormControl><Input {...field} dir="ltr" placeholder="Company name" /></FormControl>
                     </FormItem>
                   )} />
                   <FormField control={form.control} name="companyTrn" render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs">الرقم الضريبي (TRN)</FormLabel>
+                      <FormLabel className="text-xs">TRN / الرقم الضريبي</FormLabel>
                       <FormControl><Input {...field} placeholder="100123456700003" /></FormControl>
                     </FormItem>
                   )} />
                   <FormField control={form.control} name="companyPhone" render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs">الهاتف</FormLabel>
+                      <FormLabel className="text-xs">الهاتف / Phone</FormLabel>
                       <FormControl><Input {...field} placeholder="+971 50 000 0000" /></FormControl>
                     </FormItem>
                   )} />
                   <FormField control={form.control} name="companyEmail" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="text-xs">البريد الإلكتروني</FormLabel>
+                    <FormItem className="col-span-2">
+                      <FormLabel className="text-xs">البريد الإلكتروني / Email</FormLabel>
                       <FormControl><Input {...field} placeholder="info@gr.ae" /></FormControl>
                     </FormItem>
                   )} />
                   <FormField control={form.control} name="companyAddress" render={({ field }) => (
-                    <FormItem className="col-span-2">
-                      <FormLabel className="text-xs">العنوان</FormLabel>
-                      <FormControl><Textarea {...field} dir="auto" rows={2} placeholder="دبي، الإمارات العربية المتحدة" /></FormControl>
+                    <FormItem>
+                      <FormLabel className="text-xs">العنوان (عربي)</FormLabel>
+                      <FormControl><Textarea {...field} dir="rtl" rows={2} placeholder="دبي، الإمارات" /></FormControl>
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="companyAddressEn" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">Address (EN)</FormLabel>
+                      <FormControl><Textarea {...field} dir="ltr" rows={2} placeholder="Dubai, UAE" /></FormControl>
                     </FormItem>
                   )} />
                 </div>
@@ -482,19 +577,19 @@ export default function IssueInvoice() {
 
             {/* Invoice Meta */}
             <Card>
-              <CardHeader className="pb-3"><CardTitle className="text-sm font-semibold">بيانات الفاتورة</CardTitle></CardHeader>
+              <CardHeader className="pb-3"><CardTitle className="text-sm font-semibold">بيانات الفاتورة / Invoice Details</CardTitle></CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 gap-3">
                   <FormField control={form.control} name="invoiceNumber" render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs">رقم الفاتورة *</FormLabel>
+                      <FormLabel className="text-xs">رقم الفاتورة / Invoice No. *</FormLabel>
                       <FormControl><Input {...field} placeholder="INV-2026-0001" /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
                   <FormField control={form.control} name="currency" render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs">العملة</FormLabel>
+                      <FormLabel className="text-xs">العملة / Currency</FormLabel>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <SelectTrigger><SelectValue /></SelectTrigger>
                         <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
@@ -503,14 +598,14 @@ export default function IssueInvoice() {
                   )} />
                   <FormField control={form.control} name="invoiceDate" render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs">تاريخ الفاتورة *</FormLabel>
+                      <FormLabel className="text-xs">التاريخ / Date *</FormLabel>
                       <FormControl><Input type="date" {...field} /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
                   <FormField control={form.control} name="dueDate" render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs">تاريخ الاستحقاق</FormLabel>
+                      <FormLabel className="text-xs">الاستحقاق / Due Date</FormLabel>
                       <FormControl><Input type="date" {...field} /></FormControl>
                     </FormItem>
                   )} />
@@ -520,32 +615,44 @@ export default function IssueInvoice() {
 
             {/* Client */}
             <Card>
-              <CardHeader className="pb-3"><CardTitle className="text-sm font-semibold">بيانات العميل / المورد (سبلاير)</CardTitle></CardHeader>
+              <CardHeader className="pb-3"><CardTitle className="text-sm font-semibold">بيانات العميل / المورد — Client / Supplier</CardTitle></CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 gap-3">
                   <FormField control={form.control} name="clientName" render={({ field }) => (
-                    <FormItem className="col-span-2">
-                      <FormLabel className="text-xs">الاسم *</FormLabel>
-                      <FormControl><Input {...field} dir="auto" placeholder="اسم الشركة أو الشخص" /></FormControl>
+                    <FormItem>
+                      <FormLabel className="text-xs">الاسم (عربي) *</FormLabel>
+                      <FormControl><Input {...field} dir="rtl" placeholder="اسم العميل" /></FormControl>
                       <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="clientNameEn" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">Name (EN)</FormLabel>
+                      <FormControl><Input {...field} dir="ltr" placeholder="Client name" /></FormControl>
                     </FormItem>
                   )} />
                   <FormField control={form.control} name="clientTrn" render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs">الرقم الضريبي (TRN)</FormLabel>
+                      <FormLabel className="text-xs">TRN / الرقم الضريبي</FormLabel>
                       <FormControl><Input {...field} placeholder="100..." /></FormControl>
                     </FormItem>
                   )} />
                   <FormField control={form.control} name="clientPhone" render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs">الهاتف</FormLabel>
+                      <FormLabel className="text-xs">الهاتف / Phone</FormLabel>
                       <FormControl><Input {...field} placeholder="+971..." /></FormControl>
                     </FormItem>
                   )} />
                   <FormField control={form.control} name="clientAddress" render={({ field }) => (
-                    <FormItem className="col-span-2">
-                      <FormLabel className="text-xs">العنوان</FormLabel>
-                      <FormControl><Textarea {...field} dir="auto" rows={2} placeholder="المدينة، الدولة" /></FormControl>
+                    <FormItem>
+                      <FormLabel className="text-xs">العنوان (عربي)</FormLabel>
+                      <FormControl><Textarea {...field} dir="rtl" rows={2} placeholder="المدينة، الدولة" /></FormControl>
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="clientAddressEn" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">Address (EN)</FormLabel>
+                      <FormControl><Textarea {...field} dir="ltr" rows={2} placeholder="City, Country" /></FormControl>
                     </FormItem>
                   )} />
                 </div>
@@ -555,10 +662,10 @@ export default function IssueInvoice() {
             {/* Items */}
             <Card>
               <CardHeader className="pb-3 flex flex-row items-center justify-between">
-                <CardTitle className="text-sm font-semibold">البنود (الخدمات / الإيتمز)</CardTitle>
+                <CardTitle className="text-sm font-semibold">البنود / Line Items</CardTitle>
                 <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs"
-                  onClick={() => append({ description: "", quantity: 1, unitPrice: 0, vatRate: 5 })}>
-                  <Plus className="h-3.5 w-3.5" /> إضافة بند
+                  onClick={() => append({ description: "", descriptionEn: "", quantity: 1, unitPrice: 0, vatRate: 5 })}>
+                  <Plus className="h-3.5 w-3.5" /> إضافة / Add
                 </Button>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -568,40 +675,49 @@ export default function IssueInvoice() {
                   return (
                     <div key={field.id} className="border rounded-lg p-3 space-y-2 bg-muted/20">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-muted-foreground">بند {index + 1}</span>
+                        <span className="text-xs font-medium text-muted-foreground">بند {index + 1} / Item {index + 1}</span>
                         {fields.length > 1 && (
                           <Button type="button" variant="ghost" size="icon" className="h-6 w-6 text-destructive" onClick={() => remove(index)}>
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         )}
                       </div>
-                      <FormField control={form.control} name={`items.${index}.description`} render={({ field }) => (
-                        <FormItem>
-                          <FormControl><Input {...field} dir="auto" placeholder="وصف الخدمة أو المنتج" className="text-sm" /></FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )} />
+                      <div className="grid grid-cols-2 gap-2">
+                        <FormField control={form.control} name={`items.${index}.description`} render={({ field }) => (
+                          <FormItem>
+                            <FormLabel className="text-[10px] text-muted-foreground">الوصف (عربي) *</FormLabel>
+                            <FormControl><Input {...field} dir="rtl" placeholder="وصف الخدمة" className="text-sm" /></FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )} />
+                        <FormField control={form.control} name={`items.${index}.descriptionEn`} render={({ field }) => (
+                          <FormItem>
+                            <FormLabel className="text-[10px] text-muted-foreground">Description (EN)</FormLabel>
+                            <FormControl><Input {...field} dir="ltr" placeholder="Service description" className="text-sm" /></FormControl>
+                          </FormItem>
+                        )} />
+                      </div>
                       <div className="grid grid-cols-4 gap-2">
                         <FormField control={form.control} name={`items.${index}.quantity`} render={({ field }) => (
                           <FormItem>
-                            <FormLabel className="text-[10px] text-muted-foreground">الكمية</FormLabel>
+                            <FormLabel className="text-[10px] text-muted-foreground">الكمية / Qty</FormLabel>
                             <FormControl><Input type="number" step="0.001" {...field} className="text-sm h-8" /></FormControl>
                           </FormItem>
                         )} />
                         <FormField control={form.control} name={`items.${index}.unitPrice`} render={({ field }) => (
                           <FormItem>
-                            <FormLabel className="text-[10px] text-muted-foreground">سعر الوحدة</FormLabel>
+                            <FormLabel className="text-[10px] text-muted-foreground">السعر / Price</FormLabel>
                             <FormControl><Input type="number" step="0.01" {...field} className="text-sm h-8" /></FormControl>
                           </FormItem>
                         )} />
                         <FormField control={form.control} name={`items.${index}.vatRate`} render={({ field }) => (
                           <FormItem>
-                            <FormLabel className="text-[10px] text-muted-foreground">ضريبة %</FormLabel>
+                            <FormLabel className="text-[10px] text-muted-foreground">ضريبة / VAT %</FormLabel>
                             <FormControl><Input type="number" step="0.1" {...field} className="text-sm h-8" /></FormControl>
                           </FormItem>
                         )} />
                         <div>
-                          <p className="text-[10px] text-muted-foreground mb-1.5">الإجمالي</p>
+                          <p className="text-[10px] text-muted-foreground mb-1.5">الإجمالي / Total</p>
                           <div className="h-8 flex items-center text-sm font-semibold text-primary">{fmt(subtotal)}</div>
                         </div>
                       </div>
@@ -610,16 +726,16 @@ export default function IssueInvoice() {
                 })}
                 <div className="border rounded-lg p-3 bg-muted/30 space-y-1.5 text-sm">
                   <div className="flex justify-between text-muted-foreground">
-                    <span>المجموع قبل الضريبة</span>
+                    <span>{lbl("subtotal", lang)}</span>
                     <span className="font-mono">{fmt(totals.subtotal)} {currency}</span>
                   </div>
                   <div className="flex justify-between text-muted-foreground">
-                    <span>ضريبة القيمة المضافة</span>
+                    <span>{lbl("vatAmt", lang)}</span>
                     <span className="font-mono">{fmt(totals.vat)} {currency}</span>
                   </div>
                   <Separator />
                   <div className="flex justify-between font-bold text-base">
-                    <span>الإجمالي</span>
+                    <span>{lbl("grandTotal", lang)}</span>
                     <span className="font-mono text-primary">{fmt(totals.total)} {currency}</span>
                   </div>
                 </div>
@@ -628,13 +744,22 @@ export default function IssueInvoice() {
 
             {/* Notes */}
             <Card>
-              <CardHeader className="pb-3"><CardTitle className="text-sm font-semibold">ملاحظات</CardTitle></CardHeader>
+              <CardHeader className="pb-3"><CardTitle className="text-sm font-semibold">ملاحظات / Notes</CardTitle></CardHeader>
               <CardContent>
-                <FormField control={form.control} name="notes" render={({ field }) => (
-                  <FormItem>
-                    <FormControl><Textarea {...field} dir="auto" rows={3} placeholder="شروط الدفع، ملاحظات إضافية..." /></FormControl>
-                  </FormItem>
-                )} />
+                <div className="grid grid-cols-2 gap-3">
+                  <FormField control={form.control} name="notes" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">ملاحظات (عربي)</FormLabel>
+                      <FormControl><Textarea {...field} dir="rtl" rows={3} placeholder="شروط الدفع، ملاحظات..." /></FormControl>
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="notesEn" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">Notes (EN)</FormLabel>
+                      <FormControl><Textarea {...field} dir="ltr" rows={3} placeholder="Payment terms, notes..." /></FormControl>
+                    </FormItem>
+                  )} />
+                </div>
               </CardContent>
             </Card>
           </Form>
@@ -644,123 +769,26 @@ export default function IssueInvoice() {
         <div className="xl:sticky xl:top-4 xl:self-start">
           <div className="rounded-xl border shadow-sm overflow-hidden bg-white">
             <div className="bg-muted/30 px-4 py-2 border-b flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">معاينة الفاتورة</span>
+              <span className="text-xs font-medium text-muted-foreground">معاينة — {lang === "ar" ? "عربي" : lang === "en" ? "English" : "ثنائي / Bilingual"}</span>
               <div className="flex gap-1">
-                <Button size="sm" variant="ghost" className="h-6 gap-1 text-xs text-red-600" onClick={exportPDF} disabled={!!exporting}>
-                  <FileDown className="h-3 w-3" /> PDF
+                <Button size="sm" variant="ghost" className="h-6 gap-1 text-xs text-red-600" onClick={exportPDF} disabled={isLoading}>
+                  {exporting === "pdf" ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />} PDF
                 </Button>
-                <Button size="sm" variant="ghost" className="h-6 gap-1 text-xs text-blue-600" onClick={exportImage} disabled={!!exporting}>
-                  <ImageIcon className="h-3 w-3" /> PNG
+                <Button size="sm" variant="ghost" className="h-6 gap-1 text-xs text-blue-600" onClick={exportImage} disabled={isLoading}>
+                  {exporting === "image" ? <Loader2 className="h-3 w-3 animate-spin" /> : <ImageIcon className="h-3 w-3" />} PNG
                 </Button>
-                <Button size="sm" variant="ghost" className="h-6 gap-1 text-xs text-indigo-600" onClick={exportWord} disabled={!!exporting}>
-                  <FileType2 className="h-3 w-3" /> Word
+                <Button size="sm" variant="ghost" className="h-6 gap-1 text-xs text-indigo-600" onClick={exportWord} disabled={isLoading}>
+                  {exporting === "word" ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileType2 className="h-3 w-3" />} Word
                 </Button>
               </div>
             </div>
-            <div className="p-8 bg-white text-gray-900 min-h-[600px]" style={{ fontFamily: "'Inter', 'Segoe UI', Arial, sans-serif" }}>
-              <InvoicePreview values={watchedValues} logo={logo} totals={totals} fmt={fmt} />
+            <div className="overflow-auto bg-gray-100 p-4">
+              <div className="mx-auto" style={{ width: "fit-content" }}>
+                <InvoiceDocument v={watchedValues} logo={logo} totals={totals} lang={lang} />
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/* ─── Visual Preview Component ─── */
-function InvoicePreview({ values, logo, totals, fmt }: {
-  values: Partial<FormValues>;
-  logo: string | null;
-  totals: { subtotal: number; vat: number; total: number };
-  fmt: (n: number) => string;
-}) {
-  const currency = values.currency || "AED";
-  return (
-    <div className="space-y-6 text-sm">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex-1">
-          {logo
-            ? <img src={logo} alt="logo" className="h-14 w-auto max-w-[160px] object-contain mb-2" />
-            : <div className="w-14 h-14 rounded-lg bg-slate-100 flex items-center justify-center mb-2"><FileText className="h-6 w-6 text-slate-400" /></div>
-          }
-          <p className="font-bold text-base">{values.companyName || "اسم الشركة"}</p>
-          {values.companyTrn && <p className="text-xs text-gray-500">TRN: {values.companyTrn}</p>}
-          {values.companyAddress && <p className="text-xs text-gray-500 whitespace-pre-line">{values.companyAddress}</p>}
-          {values.companyPhone && <p className="text-xs text-gray-500">هاتف: {values.companyPhone}</p>}
-          {values.companyEmail && <p className="text-xs text-gray-500">{values.companyEmail}</p>}
-        </div>
-        <div className="text-right">
-          <h1 className="text-2xl font-extrabold text-slate-800 mb-1">فاتورة</h1>
-          <p className="text-xs text-gray-500 font-mono">{values.invoiceNumber || "INV-XXXX"}</p>
-          <div className="mt-2 space-y-0.5 text-xs text-gray-500">
-            <div className="flex gap-4 justify-end"><span>التاريخ:</span><span className="text-gray-800">{values.invoiceDate || "—"}</span></div>
-            {values.dueDate && <div className="flex gap-4 justify-end"><span>الاستحقاق:</span><span className="text-gray-800">{values.dueDate}</span></div>}
-          </div>
-        </div>
-      </div>
-      <div className="h-px bg-slate-200" />
-      <div className="grid grid-cols-2 gap-4">
-        <div className="bg-slate-50 rounded-lg p-3">
-          <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mb-1.5">فاتورة إلى</p>
-          <p className="font-semibold">{values.clientName || "اسم العميل"}</p>
-          {values.clientTrn && <p className="text-xs text-gray-500">TRN: {values.clientTrn}</p>}
-          {values.clientAddress && <p className="text-xs text-gray-500 whitespace-pre-line">{values.clientAddress}</p>}
-          {values.clientPhone && <p className="text-xs text-gray-500">هاتف: {values.clientPhone}</p>}
-        </div>
-        <div className="bg-blue-600 rounded-lg p-3 text-white">
-          <p className="text-[10px] uppercase font-bold tracking-wider mb-1.5 opacity-70">الإجمالي المستحق</p>
-          <p className="text-2xl font-extrabold">{fmt(totals.total)}</p>
-          <p className="text-xs opacity-70 mt-0.5">{currency}</p>
-        </div>
-      </div>
-      <div className="overflow-hidden rounded-lg border border-slate-200">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="bg-slate-800 text-white">
-              <th className="text-right py-2 px-3 font-semibold">الوصف</th>
-              <th className="text-center py-2 px-2 font-semibold w-14">الكمية</th>
-              <th className="text-right py-2 px-2 font-semibold w-20">السعر</th>
-              <th className="text-center py-2 px-2 font-semibold w-12">ضريبة</th>
-              <th className="text-right py-2 px-3 font-semibold w-20">الإجمالي</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(values.items || []).map((item, i) => {
-              const { subtotal } = calcItem(item as { quantity: number; unitPrice: number; vatRate: number });
-              return (
-                <tr key={i} className={i % 2 === 0 ? "bg-white" : "bg-slate-50"}>
-                  <td className="py-2 px-3 text-gray-800">{item.description || <span className="text-gray-300">—</span>}</td>
-                  <td className="py-2 px-2 text-center text-gray-600">{item.quantity}</td>
-                  <td className="py-2 px-2 text-right font-mono text-gray-600">{fmt(item.unitPrice || 0)}</td>
-                  <td className="py-2 px-2 text-center text-gray-500">{item.vatRate || 0}%</td>
-                  <td className="py-2 px-3 text-right font-mono font-medium text-gray-800">{fmt(subtotal)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <div className="flex justify-end">
-        <div className="w-64 space-y-1.5 text-xs">
-          <div className="flex justify-between text-gray-600"><span>المجموع قبل الضريبة</span><span className="font-mono">{fmt(totals.subtotal)} {currency}</span></div>
-          <div className="flex justify-between text-gray-600"><span>ضريبة القيمة المضافة</span><span className="font-mono">{fmt(totals.vat)} {currency}</span></div>
-          <div className="h-px bg-slate-200 my-1" />
-          <div className="flex justify-between font-bold text-sm bg-slate-100 rounded p-2">
-            <span>الإجمالي الكامل</span>
-            <span className="font-mono text-blue-600">{fmt(totals.total)} {currency}</span>
-          </div>
-        </div>
-      </div>
-      {values.notes && (
-        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-          <p className="text-[10px] uppercase font-bold text-amber-600 tracking-wider mb-1">ملاحظات</p>
-          <p className="text-xs text-gray-700 whitespace-pre-line">{values.notes}</p>
-        </div>
-      )}
-      <div className="h-px bg-slate-200" />
-      <div className="flex justify-between text-[10px] text-gray-400">
-        <span>{values.companyName}</span>
-        <span>شكراً لتعاملكم معنا</span>
       </div>
     </div>
   );
