@@ -11,8 +11,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Building2, Trash2, ChevronRight, Receipt, Lock, Eye, EyeOff, Mail, MapPin, Hash, Briefcase } from "lucide-react";
+import { Plus, Building2, Trash2, ChevronRight, Receipt, Lock, Eye, EyeOff, Mail, MapPin, Hash, Briefcase, Pencil } from "lucide-react";
 import { Loader2 } from "lucide-react";
+import { EditProjectDialog } from "@/components/edit-project-dialog";
 
 const PRESET_COLORS = [
   "#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6",
@@ -192,12 +193,20 @@ export default function Projects() {
                         )}
                       </div>
                     </div>
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
+                      <EditProjectDialog
+                        project={p as { id: number; name: string; description?: string | null; color: string; businessType?: string | null; trn?: string | null; address?: string | null; email?: string | null; hasPassword?: boolean }}
+                        trigger={
+                          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" data-testid={`button-edit-project-${p.id}`}>
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                        }
+                      />
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
                         <Button
                           variant="ghost" size="icon"
-                          className="h-7 w-7 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive"
-                          onClick={(e) => e.stopPropagation()}
+                          className="h-7 w-7 text-muted-foreground hover:text-destructive"
                           data-testid={`button-delete-project-${p.id}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -219,6 +228,7 @@ export default function Projects() {
                         </AlertDialogFooter>
                       </AlertDialogContent>
                     </AlertDialog>
+                    </div>
                   </div>
                 </CardHeader>
                 <CardContent>
