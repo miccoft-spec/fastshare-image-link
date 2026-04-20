@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { LayoutDashboard, Receipt, Building2, Menu } from "lucide-react";
+import { LayoutDashboard, Receipt, Building2, Menu, FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { GRLogoFull } from "@/components/gr-logo";
@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { href: "/", label: "الشركات", labelEn: "Companies", icon: Building2 },
   { href: "/dashboard", label: "لوحة التحكم", labelEn: "Dashboard", icon: LayoutDashboard },
   { href: "/invoices", label: "كل الفواتير", labelEn: "All Invoices", icon: Receipt },
+  { href: "/issue-invoice", label: "إصدار فاتورة", labelEn: "Issue Invoice", icon: FilePlus2 },
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
