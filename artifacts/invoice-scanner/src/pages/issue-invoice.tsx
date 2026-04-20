@@ -54,7 +54,15 @@ const itemSchema = z.object({
   vatRate: z.coerce.number().min(0).max(100).default(5),
 });
 
+const DOC_TYPES = [
+  { value: "tax_invoice", label: "Tax Invoice", labelAr: "فاتورة ضريبية" },
+  { value: "invoice",     label: "Invoice",     labelAr: "فاتورة" },
+  { value: "quotation",   label: "Quotation",   labelAr: "عرض سعر" },
+] as const;
+type DocType = typeof DOC_TYPES[number]["value"];
+
 const formSchema = z.object({
+  docType: z.enum(["tax_invoice", "invoice", "quotation"]).default("tax_invoice"),
   lang: z.enum(["ar", "en", "both"]).default("both"),
   companyName: z.string().min(1, "مطلوب"),
   companyNameEn: z.string().optional(),
@@ -91,10 +99,17 @@ function fmt(n: number) {
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function getDocTitle(docType: DocType, lang: Lang) {
+  const dt = DOC_TYPES.find((d) => d.value === docType) ?? DOC_TYPES[0];
+  if (lang === "en") return dt.label;
+  if (lang === "ar") return dt.labelAr;
+  return `${dt.labelAr} / ${dt.label}`;
+}
+
 /* ─── Standalone Invoice HTML for export ─── */
-function InvoiceDocument({ v, logo, totals, lang }: {
+function InvoiceDocument({ v, logo, totals, lang, docType }: {
   v: Partial<FormValues>; logo: string | null;
-  totals: { subtotal: number; vat: number; total: number }; lang: Lang;
+  totals: { subtotal: number; vat: number; total: number }; lang: Lang; docType: DocType;
 }) {
   const currency = v.currency || "AED";
   const dir = lang === "en" ? "ltr" : "rtl";
@@ -145,7 +160,7 @@ function InvoiceDocument({ v, logo, totals, lang }: {
           {v.companyEmail && <div style={{ fontSize: "11px", opacity: 0.7 }}>{v.companyEmail}</div>}
         </div>
         <div style={{ textAlign: lang === "ar" ? "left" : "right" }}>
-          <div style={{ fontSize: "28px", fontWeight: "900", letterSpacing: "-1px" }}>{lbl("invoice", lang)}</div>
+          <div style={{ fontSize: "28px", fontWeight: "900", letterSpacing: "-1px" }}>{getDocTitle(docType, lang)}</div>
           <div style={{ fontFamily: "monospace", fontSize: "12px", opacity: 0.7, marginTop: "4px" }}>#{v.invoiceNumber || ""}</div>
           <div style={{ fontSize: "11px", opacity: 0.7, marginTop: "6px" }}>
             {lbl("date", lang)}: <strong style={{ color: "#fff" }}>{v.invoiceDate || ""}</strong>
@@ -247,7 +262,8 @@ async function captureInvoice(v: Partial<FormValues>, logo: string | null, total
 
   const root = createRoot(wrapper);
   await new Promise<void>((resolve) => {
-    root.render(<InvoiceDocument v={v} logo={logo} totals={totals} lang={lang} />);
+    const dt = (v.docType || "tax_invoice") as DocType;
+    root.render(<InvoiceDocument v={v} logo={logo} totals={totals} lang={lang} docType={dt} />);
     setTimeout(resolve, 400);
   });
 
@@ -277,6 +293,7 @@ export default function IssueInvoice() {
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
+      docType: "tax_invoice" as const,
       lang: "both",
       companyName: "", companyNameEn: "", companyTrn: "", companyAddress: "", companyAddressEn: "",
       companyPhone: "", companyEmail: "",
@@ -291,6 +308,7 @@ export default function IssueInvoice() {
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "items" });
   const watchedValues = form.watch();
   const lang = (watchedValues.lang || "both") as Lang;
+  const docType = (watchedValues.docType || "tax_invoice") as DocType;
   const currency = watchedValues.currency || "AED";
   const invNum = watchedValues.invoiceNumber || "invoice";
 
@@ -406,7 +424,7 @@ export default function IssueInvoice() {
       const wordDoc = new Document({
         sections: [{
           children: [
-            new Paragraph({ text: lbl("invoice", lang), heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER, spacing: { after: 200 } }),
+            new Paragraph({ text: getDocTitle(docType, lang), heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER, spacing: { after: 200 } }),
             mkPara("─".repeat(60)),
             spacer,
             mkPara(companyLine, true, 28),
@@ -477,6 +495,33 @@ export default function IssueInvoice() {
         {/* ── Form ── */}
         <div className="space-y-4">
           <Form {...form}>
+            {/* Document Type */}
+            <Card className="border-slate-200 bg-slate-50/60">
+              <CardContent className="pt-4 pb-3">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <div className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
+                    <FileText className="h-4 w-4" />
+                    نوع المستند
+                  </div>
+                  <FormField control={form.control} name="docType" render={({ field }) => (
+                    <div className="flex gap-1 flex-wrap">
+                      {DOC_TYPES.map((dt) => (
+                        <button
+                          key={dt.value}
+                          type="button"
+                          onClick={() => field.onChange(dt.value)}
+                          className={`px-3 py-1.5 rounded-lg text-sm font-medium transition border ${field.value === dt.value ? "bg-slate-800 text-white border-slate-800" : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"}`}
+                        >
+                          <span className="font-semibold">{dt.label}</span>
+                          <span className="text-xs opacity-70 mr-1">/ {dt.labelAr}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )} />
+                </div>
+              </CardContent>
+            </Card>
+
             {/* Language Toggle */}
             <Card className="border-blue-100 bg-blue-50/40">
               <CardContent className="pt-4 pb-3">
@@ -784,7 +829,7 @@ export default function IssueInvoice() {
             </div>
             <div className="overflow-auto bg-gray-100 p-4">
               <div className="mx-auto" style={{ width: "fit-content" }}>
-                <InvoiceDocument v={watchedValues} logo={logo} totals={totals} lang={lang} />
+                <InvoiceDocument v={watchedValues} logo={logo} totals={totals} lang={lang} docType={docType} />
               </div>
             </div>
           </div>
