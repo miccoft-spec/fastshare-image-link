@@ -63,46 +63,103 @@ export default function ProjectInvoices() {
   const handleExport = async () => {
     setExporting(true);
     try {
+      // Fetch all invoices for this project (ignore current UI filters)
       const allData = await listInvoices({
         projectId,
-        year: selectedYear,
-        type: selectedType,
-        category: selectedCategory,
+        year: yearFilter !== "all" ? Number(yearFilter) : undefined,
         page: 1,
         limit: 9999,
       });
 
-      const rows = (allData.invoices ?? []).map((inv) => ({
-        "رقم الفاتورة": inv.internalNumber,
-        "التاريخ": inv.date ?? "",
-        "المورد": inv.supplier,
-        "الرقم الضريبي (TRN)": (inv as { trn?: string }).trn ?? "",
-        "ضريبة القيمة المضافة": inv.vat,
-        "الإجمالي": inv.total,
-        "العملة": inv.currency,
-      }));
+      const all = allData.invoices ?? [];
 
-      const ws = XLSX.utils.json_to_sheet(rows, { skipHeader: false });
-      ws["!cols"] = [
-        { wch: 20 }, { wch: 14 }, { wch: 30 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 8 },
+      // Build a row from an invoice
+      const toRow = (inv: typeof all[0]) => ({
+        "رقم الفاتورة":           inv.internalNumber ?? "",
+        "التاريخ":                inv.date ?? "",
+        "المورد / العميل":        inv.supplier ?? "",
+        "التصنيف":                inv.category === "sales" ? "مبيعات" : "مصاريف",
+        "الفئة الفرعية":          subcategoryLabel(inv.subcategory as string),
+        "النوع":                  inv.type === "itemized" ? "مفصّلة" : "بسيطة",
+        "ضريبة القيمة المضافة":   Number(inv.vat ?? 0),
+        "الإجمالي":               Number(inv.total ?? 0),
+        "العملة":                 inv.currency ?? "AED",
+        "السنة":                  inv.year ?? "",
+      });
+
+      const colWidths = [
+        { wch: 20 }, { wch: 14 }, { wch: 32 }, { wch: 12 }, { wch: 16 },
+        { wch: 10 }, { wch: 14 }, { wch: 14 }, { wch: 8 }, { wch: 8 },
+      ];
+
+      const makeSheet = (rows: typeof all) => {
+        const data = rows.map(toRow);
+        if (!data.length) data.push({} as ReturnType<typeof toRow>); // empty placeholder
+        const ws = XLSX.utils.json_to_sheet(data);
+        ws["!cols"] = colWidths;
+        return ws;
+      };
+
+      // Sheet groupings
+      const groups: { name: string; filter: (inv: typeof all[0]) => boolean }[] = [
+        { name: "ملخص كامل",        filter: () => true },
+        { name: "مبيعات",           filter: (inv) => inv.category === "sales" },
+        { name: "مشتريات-بضاعة",   filter: (inv) => inv.category === "expenses" && inv.subcategory === "item" },
+        { name: "مصاريف-تشغيلية",  filter: (inv) => inv.category === "expenses" && inv.subcategory === "shop_expenses" },
+        { name: "إيجار",            filter: (inv) => inv.category === "expenses" && inv.subcategory === "rent" },
+        { name: "رواتب",            filter: (inv) => inv.category === "expenses" && inv.subcategory === "salaries" },
+        { name: "مصاريف-أخرى",     filter: (inv) => inv.category === "expenses" && !["item","shop_expenses","rent","salaries"].includes(inv.subcategory as string) },
       ];
 
       const wb = XLSX.utils.book_new();
-      const sheetName = yearFilter !== "all" ? `فواتير ${yearFilter}` : "كل الفواتير";
-      XLSX.utils.book_append_sheet(wb, ws, sheetName);
+
+      // Add summary sheet first with totals per category
+      const summaryRows = groups.slice(1).map((g) => {
+        const subset = all.filter(g.filter);
+        const totalAmt = subset.reduce((s, i) => s + Number(i.total ?? 0), 0);
+        const totalVat = subset.reduce((s, i) => s + Number(i.vat ?? 0), 0);
+        return {
+          "التصنيف":         g.name,
+          "عدد الفواتير":    subset.length,
+          "إجمالي الضريبة":  totalVat,
+          "الإجمالي":        totalAmt,
+        };
+      });
+      const summaryWs = XLSX.utils.json_to_sheet(summaryRows);
+      summaryWs["!cols"] = [{ wch: 18 }, { wch: 14 }, { wch: 16 }, { wch: 14 }];
+      XLSX.utils.book_append_sheet(wb, summaryWs, "ملخص إجمالي");
+
+      // Add a sheet per group (only if it has data)
+      groups.forEach((g) => {
+        const subset = all.filter(g.filter);
+        if (subset.length > 0) {
+          XLSX.utils.book_append_sheet(wb, makeSheet(subset), g.name);
+        }
+      });
 
       const companyName = project?.name ?? "شركة";
       const yearLabel = yearFilter !== "all" ? `_${yearFilter}` : "";
-      const fileName = `${companyName}${yearLabel}_فواتير.xlsx`;
+      const fileName = `${companyName}${yearLabel}_تقرير_مالي.xlsx`;
       XLSX.writeFile(wb, fileName);
 
-      toast({ title: "تم التصدير", description: `تم تصدير ${rows.length} فاتورة بنجاح.` });
+      const totalInvoices = all.length;
+      toast({ title: "✓ تم التصدير", description: `${totalInvoices} فاتورة في ${wb.SheetNames.length} شيتات` });
     } catch {
       toast({ title: "خطأ في التصدير", variant: "destructive" });
     } finally {
       setExporting(false);
     }
   };
+
+  function subcategoryLabel(sub: string | undefined) {
+    const map: Record<string, string> = {
+      item: "مشتريات / بضاعة",
+      shop_expenses: "مصاريف تشغيلية",
+      rent: "إيجار",
+      salaries: "رواتب وأجور",
+    };
+    return sub ? (map[sub] ?? sub) : "";
+  }
 
   const handleDelete = () => {
     if (!deleteTargetId) return;
