@@ -337,6 +337,18 @@ export default function IssueInvoice() {
     if (projectFull.email) form.setValue("companyEmail", projectFull.email);
   }, [projectFull?.id]);
 
+  /* ── Fetch next invoice number for this project+year ── */
+  const watchedDate = form.watch("invoiceDate");
+  useEffect(() => {
+    if (!projectId) return;
+    const year = new Date(watchedDate || today).getFullYear();
+    const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
+    fetch(`${BASE}/api/invoices/next-number?projectId=${projectId}&year=${year}`)
+      .then((r) => r.json())
+      .then((d) => { if (d.nextNumber) form.setValue("invoiceNumber", d.nextNumber); })
+      .catch(() => {});
+  }, [projectId, watchedDate]);
+
   /* ── Save invoice to DB ── */
   const handleSaveToDB = async () => {
     const valid = await form.trigger();
@@ -380,7 +392,17 @@ export default function IssueInvoice() {
           setSavedInvoiceId(inv.id);
           queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey({ projectId: projectId ?? undefined }) });
           toast({ title: "✓ تم حفظ الفاتورة", description: `رقم الفاتورة: ${inv.internalNumber}` });
-          if (projectId) setLocation(`/projects/${projectId}/invoices`);
+          if (projectId) {
+            setLocation(`/projects/${projectId}/invoices`);
+          } else {
+            // refetch next number for the next invoice
+            const year = new Date(form.getValues("invoiceDate") || today).getFullYear();
+            const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
+            fetch(`${BASE}/api/invoices/next-number?year=${year}`)
+              .then((r) => r.json())
+              .then((d) => { if (d.nextNumber) form.setValue("invoiceNumber", d.nextNumber); })
+              .catch(() => {});
+          }
         },
         onError: () => {
           toast({ title: "فشل الحفظ", description: "حدث خطأ أثناء حفظ الفاتورة.", variant: "destructive" });

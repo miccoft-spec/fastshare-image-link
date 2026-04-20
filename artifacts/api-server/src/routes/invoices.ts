@@ -47,6 +47,13 @@ async function generateInternalNumber(year: number, projectId?: number | null): 
   return `INV-${year}-${String(nextNum).padStart(4, "0")}`;
 }
 
+router.get("/next-number", async (req: Request, res: Response): Promise<void> => {
+  const year = Number(req.query.year) || new Date().getFullYear();
+  const projectId = req.query.projectId ? Number(req.query.projectId) : null;
+  const nextNumber = await generateInternalNumber(year, projectId);
+  res.json({ nextNumber });
+});
+
 router.post("/analyze", upload.single("file"), async (req: Request, res: Response): Promise<void> => {
   if (!req.file) {
     res.status(400).json({ error: "No file uploaded" });
