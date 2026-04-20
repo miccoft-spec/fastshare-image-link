@@ -308,7 +308,7 @@ export default function IssueInvoice() {
 
   /* ── Load project data for pre-fill ── */
   const { data: project } = useGetProject(projectId ?? 0, {
-    query: { enabled: !!projectId }
+    query: { enabled: !!projectId, queryKey: [`/api/projects/${projectId}`] as const }
   });
 
   const today = new Date().toISOString().split("T")[0];
@@ -346,34 +346,33 @@ export default function IssueInvoice() {
     }
     const v = form.getValues();
     const year = new Date(v.invoiceDate || today).getFullYear();
-    const items = (v.items || []).map((item) => {
-      const { subtotal, vat } = calcItem(item as { quantity: number; unitPrice: number; vatRate: number });
-      return {
-        description: item.description,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        total: subtotal + vat,
-      };
-    });
 
     setSaving(true);
     createInvoiceMutation.mutate(
       {
         data: {
           projectId: projectId ?? undefined,
-          supplier: v.clientName || v.companyName,
-          trn: v.companyTrn || null,
-          invoiceNumber: v.invoiceNumber || null,
+          supplier: v.clientName?.trim() || v.companyName?.trim() || "—",
+          trn: v.companyTrn?.trim() || null,
+          invoiceNumber: v.invoiceNumber?.trim() || null,
           date: v.invoiceDate || null,
           total: totals.total,
           vat: totals.vat,
           currency: v.currency || "AED",
-          type: "itemized",
+          type: "itemized" as const,
           year,
           category: null,
           subcategory: null,
           confidenceScore: 100,
-          items,
+          items: (v.items || []).map((item) => {
+            const { vat: itemVat } = calcItem(item as { quantity: number; unitPrice: number; vatRate: number });
+            return {
+              itemName: item.description || "—",
+              quantity: Number(item.quantity) || 1,
+              price: Number(item.unitPrice) || 0,
+              vat: itemVat,
+            };
+          }),
         },
       },
       {
