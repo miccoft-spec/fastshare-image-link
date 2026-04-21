@@ -3,7 +3,7 @@ import multer from "multer";
 import OpenAI from "openai";
 import fs from "fs";
 import { db, invoicesTable, invoiceItemsTable } from "@workspace/db";
-import { eq, desc, sql, count, sum, and, inArray } from "drizzle-orm";
+import { eq, desc, sql, count, sum, and, or, inArray } from "drizzle-orm";
 import {
   ListInvoicesQueryParams,
   CreateInvoiceBody,
@@ -345,9 +345,44 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
   if (subcategory) conditions.push(eq(invoicesTable.subcategory, subcategory));
   if (q && q.trim()) {
     const term = `%${q.trim()}%`;
-    conditions.push(
-      sql`(${invoicesTable.supplier} ILIKE ${term} OR ${invoicesTable.internalNumber} ILIKE ${term} OR ${invoicesTable.invoiceNumber} ILIKE ${term})`
-    );
+    const qLower = q.trim().toLowerCase();
+
+    // Map Arabic search terms → English enum values
+    const subcategoryMap: Record<string, string> = {
+      "بترول": "fuel", "fuel": "fuel",
+      "إيجار": "rent", "ايجار": "rent", "rent": "rent",
+      "رواتب": "salaries", "salaries": "salaries",
+      "مصاريف تشغيلية": "shop_expenses", "تشغيلية": "shop_expenses",
+      "مشتريات": "purchases", "purchases": "purchases",
+      "صيانة": "maintenance", "maintenance": "maintenance",
+      "أصناف": "item", "اصناف": "item", "item": "item",
+      "مصاريف أخرى": "other_expenses", "أخرى": "other_expenses",
+    };
+    const categoryMap: Record<string, string> = {
+      "مصاريف": "expenses", "expenses": "expenses",
+      "مبيعات": "sales", "sales": "sales",
+    };
+    const typeMap: Record<string, string> = {
+      "إيصال": "shop", "ايصال": "shop", "shop": "shop",
+      "مفصلة": "itemized", "مفصّلة": "itemized", "itemized": "itemized",
+    };
+
+    const matchedSubcategory = Object.entries(subcategoryMap).find(([k]) => qLower.includes(k.toLowerCase()))?.[1];
+    const matchedCategory = Object.entries(categoryMap).find(([k]) => qLower.includes(k.toLowerCase()))?.[1];
+    const matchedType = Object.entries(typeMap).find(([k]) => qLower.includes(k.toLowerCase()))?.[1];
+
+    const searchParts = [
+      sql`${invoicesTable.supplier} ILIKE ${term}`,
+      sql`${invoicesTable.internalNumber} ILIKE ${term}`,
+      sql`${invoicesTable.invoiceNumber} ILIKE ${term}`,
+      sql`${invoicesTable.trn} ILIKE ${term}`,
+      sql`EXISTS (SELECT 1 FROM invoice_items WHERE invoice_items.invoice_id = ${invoicesTable.id} AND invoice_items.item_name ILIKE ${term})`,
+    ];
+    if (matchedSubcategory) searchParts.push(sql`${invoicesTable.subcategory} = ${matchedSubcategory}`);
+    if (matchedCategory) searchParts.push(sql`${invoicesTable.category} = ${matchedCategory}`);
+    if (matchedType) searchParts.push(sql`${invoicesTable.type}::text = ${matchedType}`);
+
+    conditions.push(or(...searchParts)!);
   }
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;

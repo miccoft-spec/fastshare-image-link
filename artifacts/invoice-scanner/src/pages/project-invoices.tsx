@@ -219,7 +219,7 @@ export default function ProjectInvoices() {
           <div className="relative">
             <Search className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
-              placeholder="بحث: مورد، رقم فاتورة..."
+              placeholder="بحث: مورد، TRN، بترول، صنف..."
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
               className="h-8 w-52 text-sm pr-8 pl-7"
