@@ -13,6 +13,7 @@ import Invoices from "@/pages/invoices";
 import InvoiceDetail from "@/pages/invoice-detail";
 import Analyze from "@/pages/analyze";
 import IssueInvoice from "@/pages/issue-invoice";
+import CorporateTax from "@/pages/corporate-tax";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -36,6 +37,7 @@ function Router() {
         <Route path="/invoices/:id" component={InvoiceDetail} />
         <Route path="/analyze/:jobId" component={Analyze} />
         <Route path="/issue-invoice" component={IssueInvoice} />
+        <Route path="/projects/:id/corporate-tax" component={CorporateTax} />
         <Route component={NotFound} />
       </Switch>
     </Layout>

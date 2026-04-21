@@ -1,0 +1,397 @@
+import { useState } from "react";
+import { useParams, useLocation } from "wouter";
+import { useListInvoices, useGetProject, getGetProjectQueryKey, getListInvoicesQueryKey } from "@workspace/api-client-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Separator } from "@/components/ui/separator";
+import {
+  ArrowLeft, Building2, TrendingUp, TrendingDown, Scale, Receipt,
+  Landmark, Download, AlertCircle, ChevronDown, ChevronUp,
+} from "lucide-react";
+import * as XLSX from "xlsx";
+import { useToast } from "@/hooks/use-toast";
+
+const CURRENT_YEAR = new Date().getFullYear();
+const YEAR_OPTIONS = Array.from({ length: CURRENT_YEAR - 2019 }, (_, i) => CURRENT_YEAR - i);
+
+// UAE Corporate Tax: 0% up to AED 375,000 then 9%
+const CT_THRESHOLD = 375_000;
+const CT_RATE = 0.09;
+
+function calcCorporateTax(netProfit: number): { taxable: number; tax: number; effective: number } {
+  if (netProfit <= 0) return { taxable: 0, tax: 0, effective: 0 };
+  const taxable = Math.max(0, netProfit - CT_THRESHOLD);
+  const tax = taxable * CT_RATE;
+  const effective = tax / netProfit;
+  return { taxable, tax, effective };
+}
+
+function fmt(n: number, currency = "AED") {
+  return `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
+}
+
+function fmtPct(n: number) {
+  return `${(n * 100).toFixed(2)}%`;
+}
+
+function Row({ label, value, bold, color, indent }: { label: string; value: string; bold?: boolean; color?: string; indent?: boolean }) {
+  return (
+    <div className={`flex justify-between items-center py-2 ${indent ? "pr-6" : ""}`} dir="rtl">
+      <span className={`text-sm ${bold ? "font-bold text-slate-900" : "text-slate-600"}`}>{label}</span>
+      <span className={`text-sm font-mono ${bold ? "font-bold" : ""} ${color || "text-slate-800"}`} dir="ltr">{value}</span>
+    </div>
+  );
+}
+
+const SUBCATEGORY_LABELS: Record<string, string> = {
+  item: "مشتريات / بضاعة",
+  shop_expenses: "مصاريف تشغيلية",
+  rent: "إيجار",
+  salaries: "رواتب وأجور",
+};
+
+export default function CorporateTax() {
+  const params = useParams<{ id: string }>();
+  const projectId = Number(params.id);
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const [yearFilter, setYearFilter] = useState<string>(String(CURRENT_YEAR));
+  const [expandedSection, setExpandedSection] = useState<string | null>(null);
+
+  const selectedYear = yearFilter !== "all" ? Number(yearFilter) : undefined;
+
+  const { data: project, isLoading: projectLoading } = useGetProject(
+    projectId,
+    { query: { queryKey: getGetProjectQueryKey(projectId) } }
+  );
+
+  const { data: allInvoices, isLoading } = useListInvoices(
+    { projectId, year: selectedYear, page: 1, limit: 9999 },
+    { query: { queryKey: getListInvoicesQueryKey({ projectId, year: selectedYear, page: 1, limit: 9999 }) } }
+  );
+
+  const invoices = allInvoices?.invoices ?? [];
+
+  // ── Aggregates ──────────────────────────────────────────────────────────────
+  const salesInvoices   = invoices.filter((i) => i.category === "sales");
+  const expenseInvoices = invoices.filter((i) => i.category === "expenses");
+
+  const grossRevenue    = salesInvoices.reduce((s, i) => s + Number(i.total ?? 0), 0);
+  const vatCollected    = salesInvoices.reduce((s, i) => s + Number(i.vat ?? 0), 0);
+  const revenueExVat    = grossRevenue - vatCollected;
+
+  const totalExpenses   = expenseInvoices.reduce((s, i) => s + Number(i.total ?? 0), 0);
+  const vatPaid         = expenseInvoices.reduce((s, i) => s + Number(i.vat ?? 0), 0);
+  const expensesExVat   = totalExpenses - vatPaid;
+
+  const netVat          = vatCollected - vatPaid;
+
+  // Expense sub-totals
+  const expBySubcat = expenseInvoices.reduce<Record<string, { total: number; vat: number; count: number }>>((acc, inv) => {
+    const key = (inv.subcategory as string) || "other";
+    if (!acc[key]) acc[key] = { total: 0, vat: 0, count: 0 };
+    acc[key].total += Number(inv.total ?? 0);
+    acc[key].vat   += Number(inv.vat ?? 0);
+    acc[key].count += 1;
+    return acc;
+  }, {});
+
+  const netProfit = revenueExVat - expensesExVat;
+  const { taxable, tax: corporateTax, effective } = calcCorporateTax(netProfit);
+  const netProfitAfterTax = netProfit - corporateTax;
+
+  // ── Export ───────────────────────────────────────────────────────────────────
+  const handleExport = () => {
+    const wb = XLSX.utils.book_new();
+    const yearLabel = yearFilter !== "all" ? yearFilter : "كل السنوات";
+    const companyName = project?.name ?? "شركة";
+
+    // Income Statement Sheet
+    const incomeRows = [
+      { "البند": "الإيرادات الإجمالية (شامل الضريبة)", "المبلغ (AED)": grossRevenue },
+      { "البند": "ضريبة القيمة المضافة المحصّلة", "المبلغ (AED)": vatCollected },
+      { "البند": "الإيرادات صافية من الضريبة", "المبلغ (AED)": revenueExVat },
+      { "البند": "──────────────────────", "المبلغ (AED)": "" },
+      { "البند": "إجمالي المصاريف (شامل الضريبة)", "المبلغ (AED)": totalExpenses },
+      { "البند": "ضريبة القيمة المضافة المدفوعة", "المبلغ (AED)": vatPaid },
+      { "البند": "المصاريف صافية من الضريبة", "المبلغ (AED)": expensesExVat },
+      { "البند": "──────────────────────", "المبلغ (AED)": "" },
+      { "البند": "صافي الربح / الخسارة قبل الضريبة", "المبلغ (AED)": netProfit },
+      { "البند": "الدخل الخاضع للضريبة (ما فوق 375,000 AED)", "المبلغ (AED)": taxable },
+      { "البند": "ضريبة الشركات (9%)", "المبلغ (AED)": corporateTax },
+      { "البند": "صافي الربح بعد ضريبة الشركات", "المبلغ (AED)": netProfitAfterTax },
+    ];
+    const wsIncome = XLSX.utils.json_to_sheet(incomeRows);
+    wsIncome["!cols"] = [{ wch: 46 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, wsIncome, "قائمة الدخل");
+
+    // VAT Sheet
+    const vatRows = [
+      { "البند": "ضريبة القيمة المضافة المحصّلة (مبيعات)", "المبلغ (AED)": vatCollected },
+      { "البند": "ضريبة القيمة المضافة المدفوعة (مصاريف)", "المبلغ (AED)": vatPaid },
+      { "البند": "صافي الضريبة المستحقة للهيئة", "المبلغ (AED)": netVat },
+    ];
+    const wsVat = XLSX.utils.json_to_sheet(vatRows);
+    wsVat["!cols"] = [{ wch: 44 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, wsVat, "ملخص ضريبة القيمة المضافة");
+
+    // Expense Breakdown Sheet
+    const expRows = Object.entries(expBySubcat).map(([key, val]) => ({
+      "التصنيف": SUBCATEGORY_LABELS[key] ?? key,
+      "عدد الفواتير": val.count,
+      "الضريبة (AED)": val.vat,
+      "الإجمالي (AED)": val.total,
+      "الصافي من الضريبة": val.total - val.vat,
+    }));
+    const wsExp = XLSX.utils.json_to_sheet(expRows);
+    wsExp["!cols"] = [{ wch: 22 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, wsExp, "تفصيل المصاريف");
+
+    XLSX.writeFile(wb, `${companyName}_ضريبة_شركات_${yearLabel}.xlsx`);
+    toast({ title: "✓ تم تصدير القوائم المالية" });
+  };
+
+  // ── Render ────────────────────────────────────────────────────────────────
+  if (projectLoading || isLoading) {
+    return (
+      <div className="max-w-3xl mx-auto space-y-4 py-8">
+        {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)}
+      </div>
+    );
+  }
+
+  if (!project) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <AlertCircle className="h-12 w-12 text-muted-foreground mb-4" />
+        <h2 className="text-xl font-semibold">الشركة غير موجودة</h2>
+      </div>
+    );
+  }
+
+  const toggle = (s: string) => setExpandedSection(expandedSection === s ? null : s);
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-6" dir="rtl">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" className="h-8 px-2 text-muted-foreground" onClick={() => setLocation(`/projects/${projectId}`)}>
+            <ArrowLeft className="h-4 w-4 ml-1" />
+            {project.name}
+          </Button>
+          <span className="text-muted-foreground">/</span>
+          <div className="flex items-center gap-2">
+            <Landmark className="h-5 w-5 text-indigo-600" />
+            <h1 className="text-xl font-bold text-slate-900">ضريبة الشركات</h1>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Select value={yearFilter} onValueChange={setYearFilter}>
+            <SelectTrigger className="h-8 w-32 text-sm" dir="ltr">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">كل السنوات</SelectItem>
+              {YEAR_OPTIONS.map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={handleExport}>
+            <Download className="h-3.5 w-3.5" />
+            تصدير Excel
+          </Button>
+        </div>
+      </div>
+
+      {/* UAE Corporate Tax Notice */}
+      <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 flex gap-3 text-sm text-indigo-800" dir="rtl">
+        <Landmark className="h-5 w-5 flex-shrink-0 mt-0.5 text-indigo-600" />
+        <div>
+          <p className="font-semibold mb-1">ضريبة الشركات في الإمارات — Federal Corporate Tax</p>
+          <p>0% على الأرباح الخاضعة حتى <strong>375,000 درهم</strong> &nbsp;|&nbsp; 9% على ما يتجاوز ذلك. المعدل الفعلي يحسب تلقائياً بناءً على بياناتك.</p>
+        </div>
+      </div>
+
+      {/* ── INCOME STATEMENT ──────────────────────────────── */}
+      <Card className="shadow-sm">
+        <CardHeader className="pb-2 cursor-pointer select-none" onClick={() => toggle("income")}>
+          <CardTitle className="flex items-center justify-between text-base">
+            <div className="flex items-center gap-2">
+              <Scale className="h-5 w-5 text-slate-600" />
+              قائمة الدخل
+            </div>
+            {expandedSection === "income" ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          {/* Summary rows always visible */}
+          <div className="space-y-0 divide-y divide-slate-100">
+            <Row label="الإيرادات (صافي من الضريبة)"  value={fmt(revenueExVat)}  color="text-emerald-700" />
+            <Row label="إجمالي المصاريف (صافي)"       value={fmt(expensesExVat)} color="text-red-600" />
+          </div>
+          <Separator className="my-3" />
+          <div className={`rounded-xl p-3 text-center ${netProfit >= 0 ? "bg-emerald-50 border border-emerald-200" : "bg-red-50 border border-red-200"}`}>
+            <p className="text-xs text-muted-foreground mb-1">صافي الربح / الخسارة</p>
+            <p className={`text-2xl font-bold ${netProfit >= 0 ? "text-emerald-700" : "text-red-700"}`} dir="ltr">
+              {netProfit >= 0 ? "+" : ""}{fmt(netProfit)}
+            </p>
+          </div>
+
+          {/* Expandable detail */}
+          {expandedSection === "income" && (
+            <div className="mt-4 space-y-0 divide-y divide-slate-100 text-sm bg-slate-50 rounded-xl px-3 py-1">
+              <Row label="الإيرادات الإجمالية (شامل الضريبة)"  value={fmt(grossRevenue)} indent />
+              <Row label="ضريبة القيمة المضافة المحصّلة"         value={fmt(vatCollected)}  indent color="text-muted-foreground" />
+              <Row label="الإيرادات صافية من الضريبة"            value={fmt(revenueExVat)}  indent bold />
+              <div className="py-1" />
+              <Row label="إجمالي المصاريف (شامل الضريبة)"       value={fmt(totalExpenses)} indent />
+              <Row label="ضريبة القيمة المضافة المدفوعة"         value={fmt(vatPaid)}       indent color="text-muted-foreground" />
+              <Row label="المصاريف صافية من الضريبة"             value={fmt(expensesExVat)} indent bold />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* ── CORPORATE TAX ─────────────────────────────────── */}
+      <Card className="shadow-sm">
+        <CardHeader className="pb-2 cursor-pointer select-none" onClick={() => toggle("ct")}>
+          <CardTitle className="flex items-center justify-between text-base">
+            <div className="flex items-center gap-2">
+              <Landmark className="h-5 w-5 text-indigo-600" />
+              حساب ضريبة الشركات
+            </div>
+            {expandedSection === "ct" ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0 space-y-3">
+          <div className="divide-y divide-slate-100">
+            <Row label="صافي الربح قبل الضريبة"                 value={fmt(netProfit)}      bold />
+            <Row label="الإعفاء (أول 375,000 درهم)"             value={fmt(Math.min(netProfit > 0 ? CT_THRESHOLD : 0, netProfit > 0 ? netProfit : 0))}
+                 color="text-emerald-600" />
+            <Row label="الدخل الخاضع للضريبة (بعد الإعفاء)"     value={fmt(taxable)} />
+            <Row label="نسبة الضريبة"                            value="9%" />
+            <Row label="ضريبة الشركات المستحقة"                  value={fmt(corporateTax)} bold color="text-indigo-700" />
+          </div>
+          <Separator />
+          {expandedSection === "ct" && (
+            <div className="text-xs text-muted-foreground bg-indigo-50 rounded-lg p-3" dir="rtl">
+              المعدل الفعلي على إجمالي الربح: <strong>{fmtPct(effective)}</strong>
+            </div>
+          )}
+          <div className={`rounded-xl p-4 text-center border ${netProfit > 0 ? "bg-indigo-50 border-indigo-200" : "bg-slate-50 border-slate-200"}`}>
+            <p className="text-xs text-muted-foreground mb-1">صافي الربح بعد ضريبة الشركات</p>
+            <p className={`text-2xl font-bold ${netProfitAfterTax >= 0 ? "text-indigo-700" : "text-red-700"}`} dir="ltr">
+              {netProfitAfterTax >= 0 ? "+" : ""}{fmt(netProfitAfterTax)}
+            </p>
+            {netProfit > 0 && (
+              <p className="text-xs text-muted-foreground mt-1">المعدل الفعلي: {fmtPct(effective)}</p>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ── VAT SUMMARY ───────────────────────────────────── */}
+      <Card className="shadow-sm">
+        <CardHeader className="pb-2 cursor-pointer select-none" onClick={() => toggle("vat")}>
+          <CardTitle className="flex items-center justify-between text-base">
+            <div className="flex items-center gap-2">
+              <Receipt className="h-5 w-5 text-amber-600" />
+              ملخص ضريبة القيمة المضافة (VAT)
+            </div>
+            {expandedSection === "vat" ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="divide-y divide-slate-100">
+            <Row label="ضريبة محصّلة (من المبيعات)"  value={fmt(vatCollected)} color="text-emerald-700" />
+            <Row label="ضريبة مدفوعة (على المصاريف)" value={fmt(vatPaid)}      color="text-red-600" />
+          </div>
+          <Separator className="my-3" />
+          <div className={`rounded-xl p-3 text-center ${netVat >= 0 ? "bg-amber-50 border border-amber-200" : "bg-green-50 border border-green-200"}`}>
+            <p className="text-xs text-muted-foreground mb-1">
+              {netVat >= 0 ? "صافي الضريبة المستحقة للهيئة" : "رصيد ضريبي لصالحك"}
+            </p>
+            <p className={`text-2xl font-bold ${netVat >= 0 ? "text-amber-700" : "text-green-700"}`} dir="ltr">
+              {fmt(Math.abs(netVat))}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ── EXPENSE BREAKDOWN ─────────────────────────────── */}
+      <Card className="shadow-sm">
+        <CardHeader className="pb-2 cursor-pointer select-none" onClick={() => toggle("expenses")}>
+          <CardTitle className="flex items-center justify-between text-base">
+            <div className="flex items-center gap-2">
+              <TrendingDown className="h-5 w-5 text-red-500" />
+              تفصيل المصاريف
+            </div>
+            {expandedSection === "expenses" ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          {Object.keys(expBySubcat).length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-4">لا توجد مصاريف مسجّلة للفترة المحددة</p>
+          ) : (
+            <div className="space-y-2">
+              {Object.entries(expBySubcat)
+                .sort((a, b) => b[1].total - a[1].total)
+                .map(([key, val]) => {
+                  const pct = totalExpenses > 0 ? (val.total / totalExpenses) * 100 : 0;
+                  return (
+                    <div key={key} className="space-y-1">
+                      <div className="flex justify-between items-center text-sm">
+                        <span className="text-slate-700">{SUBCATEGORY_LABELS[key] ?? key}</span>
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs text-muted-foreground">{val.count} فاتورة</span>
+                          <span className="font-mono font-medium text-slate-800" dir="ltr">{fmt(val.total)}</span>
+                        </div>
+                      </div>
+                      <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-red-400 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                      </div>
+                      {expandedSection === "expenses" && (
+                        <div className="flex justify-between text-xs text-muted-foreground pr-1">
+                          <span>ضريبة: {fmt(val.vat)}</span>
+                          <span>الصافي: {fmt(val.total - val.vat)}</span>
+                          <span>{pct.toFixed(1)}% من الإجمالي</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              <Separator className="my-2" />
+              <Row label="الإجمالي" value={fmt(totalExpenses)} bold />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* ── REVENUE SUMMARY ─────────────────────────────────── */}
+      <Card className="shadow-sm">
+        <CardHeader className="pb-2">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <TrendingUp className="h-5 w-5 text-emerald-600" />
+            ملخص الإيرادات
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          {salesInvoices.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-4">لا توجد فواتير مبيعات للفترة المحددة</p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              <Row label="فواتير المبيعات"                       value={`${salesInvoices.length} فاتورة`}  />
+              <Row label="الإيرادات الإجمالية (شامل الضريبة)"   value={fmt(grossRevenue)} />
+              <Row label="ضريبة القيمة المضافة المحصّلة"         value={fmt(vatCollected)} color="text-muted-foreground" />
+              <Row label="صافي الإيرادات"                        value={fmt(revenueExVat)} bold color="text-emerald-700" />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="h-8" />
+    </div>
+  );
+}
