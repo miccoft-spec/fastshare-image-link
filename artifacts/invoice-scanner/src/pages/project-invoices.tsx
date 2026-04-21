@@ -101,14 +101,16 @@ export default function ProjectInvoices() {
       };
 
       // Sheet groupings
+      const knownSubs = ["fuel","purchases","maintenance","other_expenses","item","shop_expenses","rent","salaries"];
       const groups: { name: string; filter: (inv: typeof all[0]) => boolean }[] = [
         { name: "ملخص كامل",        filter: () => true },
         { name: "مبيعات",           filter: (inv) => inv.category === "sales" },
-        { name: "مشتريات-بضاعة",   filter: (inv) => inv.category === "expenses" && inv.subcategory === "item" },
-        { name: "مصاريف-تشغيلية",  filter: (inv) => inv.category === "expenses" && inv.subcategory === "shop_expenses" },
+        { name: "بترول",            filter: (inv) => inv.category === "expenses" && inv.subcategory === "fuel" },
+        { name: "مشتريات",          filter: (inv) => inv.category === "expenses" && (inv.subcategory === "purchases" || inv.subcategory === "item") },
+        { name: "صيانة",            filter: (inv) => inv.category === "expenses" && inv.subcategory === "maintenance" },
+        { name: "مصاريف-أخرى",     filter: (inv) => inv.category === "expenses" && (inv.subcategory === "other_expenses" || inv.subcategory === "shop_expenses" || !knownSubs.includes(inv.subcategory as string)) },
         { name: "إيجار",            filter: (inv) => inv.category === "expenses" && inv.subcategory === "rent" },
         { name: "رواتب",            filter: (inv) => inv.category === "expenses" && inv.subcategory === "salaries" },
-        { name: "مصاريف-أخرى",     filter: (inv) => inv.category === "expenses" && !["item","shop_expenses","rent","salaries"].includes(inv.subcategory as string) },
       ];
 
       const wb = XLSX.utils.book_new();
@@ -153,10 +155,14 @@ export default function ProjectInvoices() {
 
   function subcategoryLabel(sub: string | undefined) {
     const map: Record<string, string> = {
-      item: "مشتريات / بضاعة",
-      shop_expenses: "مصاريف تشغيلية",
-      rent: "إيجار",
-      salaries: "رواتب وأجور",
+      fuel:            "⛽ بترول",
+      purchases:       "🛒 مشتريات",
+      maintenance:     "🔧 صيانة",
+      other_expenses:  "📋 مصاريف أخرى",
+      item:            "🛒 مشتريات",
+      shop_expenses:   "📋 مصاريف تشغيلية",
+      rent:            "🏢 إيجار",
+      salaries:        "👥 رواتب وأجور",
     };
     return sub ? (map[sub] ?? sub) : "";
   }

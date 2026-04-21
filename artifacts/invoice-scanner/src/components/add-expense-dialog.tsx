@@ -13,10 +13,10 @@ import { Separator } from "@/components/ui/separator";
 const CURRENCIES = ["AED", "USD", "EUR", "SAR", "KWD", "BHD", "OMR", "QAR"];
 
 const SUBCATEGORIES = [
-  { value: "item",          labelAr: "مشتريات / بضاعة",   labelEn: "Purchases" },
-  { value: "shop_expenses", labelAr: "مصاريف تشغيلية",    labelEn: "Shop Expenses" },
-  { value: "rent",          labelAr: "إيجار",              labelEn: "Rent" },
-  { value: "salaries",      labelAr: "رواتب وأجور",        labelEn: "Salaries" },
+  { value: "fuel",            labelAr: "بترول",            icon: "⛽" },
+  { value: "purchases",       labelAr: "مشتريات",          icon: "🛒" },
+  { value: "maintenance",     labelAr: "صيانة",            icon: "🔧" },
+  { value: "other_expenses",  labelAr: "مصاريف أخرى",      icon: "📋" },
 ] as const;
 
 type Subcategory = typeof SUBCATEGORIES[number]["value"];
@@ -49,7 +49,7 @@ export function AddExpenseDialog({ open, onClose, projectId }: Props) {
   const today = new Date().toISOString().split("T")[0];
 
   const [type, setType] = useState<"shop" | "itemized">("shop");
-  const [subcategory, setSubcategory] = useState<Subcategory>("item");
+  const [subcategory, setSubcategory] = useState<Subcategory>("purchases");
   const [supplier, setSupplier] = useState("");
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [nextNumber, setNextNumber] = useState("");
@@ -77,7 +77,7 @@ export function AddExpenseDialog({ open, onClose, projectId }: Props) {
 
   // Reset on close
   const handleClose = () => {
-    setType("shop"); setSubcategory("item"); setSupplier(""); setDate(today);
+    setType("shop"); setSubcategory("purchases"); setSupplier(""); setDate(today);
     setCurrency("AED"); setShopTotal(""); setShopVat("");
     setItems([{ description: "", quantity: "1", price: "", vatRate: "5" }]);
     onClose();
@@ -211,9 +211,10 @@ export function AddExpenseDialog({ open, onClose, projectId }: Props) {
                   key={sc.value}
                   type="button"
                   onClick={() => setSubcategory(sc.value)}
-                  className={`px-3 py-2 rounded-lg text-sm text-right border transition ${subcategory === sc.value ? "bg-red-50 border-red-400 text-red-800 font-medium" : "bg-white border-slate-200 text-slate-700 hover:border-red-200"}`}
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm border transition ${subcategory === sc.value ? "bg-red-50 border-red-400 text-red-800 font-semibold" : "bg-white border-slate-200 text-slate-700 hover:border-red-200 hover:bg-red-50/40"}`}
                 >
-                  {sc.labelAr}
+                  <span className="text-base leading-none">{sc.icon}</span>
+                  <span>{sc.labelAr}</span>
                 </button>
               ))}
             </div>

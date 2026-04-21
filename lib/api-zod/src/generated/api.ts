@@ -152,7 +152,7 @@ export const ListInvoicesQueryParams = zod.object({
   type: zod.enum(["shop", "itemized"]).optional(),
   category: zod.enum(["expenses", "sales"]).optional(),
   subcategory: zod
-    .enum(["rent", "salaries", "shop_expenses", "item"])
+    .enum(["rent", "salaries", "shop_expenses", "item", "fuel", "purchases", "maintenance", "other_expenses"])
     .optional(),
   page: zod.coerce.number().default(listInvoicesQueryPageDefault),
   limit: zod.coerce.number().default(listInvoicesQueryLimitDefault),
@@ -175,7 +175,7 @@ export const ListInvoicesResponse = zod.object({
       year: zod.number(),
       category: zod.enum(["expenses", "sales"]).nullish(),
       subcategory: zod
-        .enum(["rent", "salaries", "shop_expenses", "item"])
+        .enum(["rent", "salaries", "shop_expenses", "item", "fuel", "purchases", "maintenance", "other_expenses"])
         .nullish(),
       confidenceScore: zod.number().nullish(),
       createdAt: zod.string(),
@@ -202,7 +202,7 @@ export const CreateInvoiceBody = zod.object({
   year: zod.number(),
   category: zod.enum(["expenses", "sales"]).nullish(),
   subcategory: zod
-    .enum(["rent", "salaries", "shop_expenses", "item"])
+    .enum(["rent", "salaries", "shop_expenses", "item", "fuel", "purchases", "maintenance", "other_expenses"])
     .nullish(),
   confidenceScore: zod.number().nullish(),
   items: zod.array(
@@ -260,7 +260,7 @@ export const GetInvoiceResponse = zod
     year: zod.number(),
     category: zod.enum(["expenses", "sales"]).nullish(),
     subcategory: zod
-      .enum(["rent", "salaries", "shop_expenses", "item"])
+      .enum(["rent", "salaries", "shop_expenses", "item", "fuel", "purchases", "maintenance", "other_expenses"])
       .nullish(),
     confidenceScore: zod.number().nullish(),
     createdAt: zod.string(),
@@ -298,7 +298,7 @@ export const UpdateInvoiceBody = zod.object({
   type: zod.enum(["shop", "itemized"]).optional(),
   category: zod.enum(["expenses", "sales"]).nullish(),
   subcategory: zod
-    .enum(["rent", "salaries", "shop_expenses", "item"])
+    .enum(["rent", "salaries", "shop_expenses", "item", "fuel", "purchases", "maintenance", "other_expenses"])
     .nullish(),
   items: zod
     .array(
@@ -327,7 +327,7 @@ export const UpdateInvoiceResponse = zod.object({
   year: zod.number(),
   category: zod.enum(["expenses", "sales"]).nullish(),
   subcategory: zod
-    .enum(["rent", "salaries", "shop_expenses", "item"])
+    .enum(["rent", "salaries", "shop_expenses", "item", "fuel", "purchases", "maintenance", "other_expenses"])
     .nullish(),
   confidenceScore: zod.number().nullish(),
   createdAt: zod.string(),

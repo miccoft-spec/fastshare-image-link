@@ -73,6 +73,10 @@ export const InvoiceSubcategory = {
   salaries: "salaries",
   shop_expenses: "shop_expenses",
   item: "item",
+  fuel: "fuel",
+  purchases: "purchases",
+  maintenance: "maintenance",
+  other_expenses: "other_expenses",
 } as const;
 
 export interface Invoice {
@@ -122,6 +126,9 @@ export interface AnalyzedInvoice {
   vat: number;
   currency: string;
   type: AnalyzedInvoiceType;
+  year?: number | null;
+  category?: string | null;
+  subcategory?: string | null;
   items: AnalyzedInvoiceItem[];
   confidenceScore: number;
   rawText: string;
@@ -162,6 +169,10 @@ export const CreateInvoiceBodySubcategory = {
   salaries: "salaries",
   shop_expenses: "shop_expenses",
   item: "item",
+  fuel: "fuel",
+  purchases: "purchases",
+  maintenance: "maintenance",
+  other_expenses: "other_expenses",
 } as const;
 
 export interface CreateInvoiceBody {
@@ -207,6 +218,10 @@ export const UpdateInvoiceBodySubcategory = {
   salaries: "salaries",
   shop_expenses: "shop_expenses",
   item: "item",
+  fuel: "fuel",
+  purchases: "purchases",
+  maintenance: "maintenance",
+  other_expenses: "other_expenses",
 } as const;
 
 export interface UpdateInvoiceBody {
@@ -283,6 +298,10 @@ export const ListInvoicesSubcategory = {
   salaries: "salaries",
   shop_expenses: "shop_expenses",
   item: "item",
+  fuel: "fuel",
+  purchases: "purchases",
+  maintenance: "maintenance",
+  other_expenses: "other_expenses",
 } as const;
 
 export type GetInvoiceStatsParams = {
