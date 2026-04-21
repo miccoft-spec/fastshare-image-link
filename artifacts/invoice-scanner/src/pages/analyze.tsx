@@ -41,7 +41,7 @@ const formSchema = z.object({
   type: z.enum(["shop", "itemized"]),
   year: z.coerce.number().int().min(1900).max(2100),
   category: z.enum(["expenses", "sales"]).nullable().optional(),
-  subcategory: z.enum(["rent", "salaries", "shop_expenses", "item"]).nullable().optional(),
+  subcategory: z.enum(["rent", "salaries", "shop_expenses", "item", "fuel", "purchases", "maintenance", "other_expenses"]).nullable().optional(),
   items: z.array(invoiceItemSchema).optional(),
 });
 
@@ -587,17 +587,20 @@ export default function Analyze() {
 
               {/* Action Buttons — Category + Save combined */}
               {(() => {
-                const saveWith = (category: "expenses" | "sales" | null, subcategory: "rent" | "salaries" | "shop_expenses" | "item" | null = null) => {
+                type AllSubcats = "rent" | "salaries" | "shop_expenses" | "item" | "fuel" | "purchases" | "maintenance" | "other_expenses";
+                const saveWith = (category: "expenses" | "sales" | null, subcategory: AllSubcats | null = null) => {
                   form.setValue("category", category);
                   form.setValue("subcategory", subcategory);
                   form.handleSubmit(onSubmit)();
                 };
 
-                const EXPENSE_SUBS = [
-                  { key: "rent" as const, label: "إيجارات", label2: "Rent" },
-                  { key: "salaries" as const, label: "رواتب", label2: "Salaries" },
-                  { key: "shop_expenses" as const, label: "شوب إكسبنس", label2: "Shop Expenses" },
-                  { key: "item" as const, label: "ايتم", label2: "Item" },
+                const EXPENSE_SUBS: { key: AllSubcats; label: string; icon: string }[] = [
+                  { key: "fuel",           label: "⛽ بترول",         icon: "⛽" },
+                  { key: "purchases",      label: "🛒 مشتريات",       icon: "🛒" },
+                  { key: "maintenance",    label: "🔧 صيانة",         icon: "🔧" },
+                  { key: "other_expenses", label: "📋 مصاريف أخرى",   icon: "📋" },
+                  { key: "rent",           label: "🏢 إيجار",         icon: "🏢" },
+                  { key: "salaries",       label: "👥 رواتب",         icon: "👥" },
                 ];
 
                 return (
@@ -655,8 +658,8 @@ export default function Analyze() {
 
                     {/* Expenses Sub-options */}
                     {showExpensesSub && (
-                      <div className="grid grid-cols-3 gap-3 border-2 border-red-100 rounded-xl p-3 bg-red-50/50">
-                        <p className="col-span-3 text-xs text-red-600 font-semibold mb-1">اختر نوع المصروف:</p>
+                      <div className="grid grid-cols-3 gap-2 border-2 border-red-100 rounded-xl p-3 bg-red-50/50">
+                        <p className="col-span-3 text-xs text-red-600 font-semibold mb-1 text-right">اختر نوع المصروف:</p>
                         {EXPENSE_SUBS.map((sub) => (
                           <button
                             key={sub.key}
@@ -664,13 +667,14 @@ export default function Analyze() {
                             disabled={createMutation.isPending}
                             data-testid={`button-save-expenses-${sub.key}`}
                             onClick={() => { setShowExpensesSub(false); saveWith("expenses", sub.key); }}
-                            className="flex flex-col items-center justify-center gap-1 py-3 px-2 rounded-xl border-2 border-red-200 bg-white hover:bg-red-50 hover:border-red-400 text-red-700 font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border-2 border-red-200 bg-white hover:bg-red-50 hover:border-red-400 text-red-700 font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm"
                           >
                             {createMutation.isPending && form.getValues("subcategory") === sub.key ? (
-                              <Loader2 className="h-4 w-4 animate-spin mb-1" />
-                            ) : null}
-                            <span className="text-sm font-bold">{sub.label}</span>
-                            <span className="text-xs text-red-400">{sub.label2}</span>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <span>{sub.icon}</span>
+                            )}
+                            <span>{sub.label.split(" ").slice(1).join(" ")}</span>
                           </button>
                         ))}
                       </div>

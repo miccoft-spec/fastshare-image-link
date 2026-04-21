@@ -25,6 +25,17 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Loader2, Plus, Trash2, ArrowLeft, Save, Edit2, CheckCircle2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 
+const EXPENSE_SUBCATS = [
+  { key: "fuel",           label: "بترول",        icon: "⛽" },
+  { key: "purchases",      label: "مشتريات",      icon: "🛒" },
+  { key: "maintenance",    label: "صيانة",        icon: "🔧" },
+  { key: "other_expenses", label: "مصاريف أخرى",  icon: "📋" },
+  { key: "rent",           label: "إيجار",        icon: "🏢" },
+  { key: "salaries",       label: "رواتب",        icon: "👥" },
+] as const;
+
+type ExpenseSubcat = typeof EXPENSE_SUBCATS[number]["key"];
+
 const invoiceItemSchema = z.object({
   itemName: z.string().min(1, "Item name is required"),
   quantity: z.coerce.number().min(0.01, "Quantity must be > 0"),
@@ -54,6 +65,7 @@ export default function InvoiceDetail() {
   const queryClient = useQueryClient();
   
   const [isEditing, setIsEditing] = useState(false);
+  const [subcatSaving, setSubcatSaving] = useState<string | null>(null);
 
   const { data: invoice, isLoading } = useGetInvoice(id, {
     query: { queryKey: getGetInvoiceQueryKey(id), enabled: !!id }
@@ -118,6 +130,21 @@ export default function InvoiceDetail() {
         toast({ title: "Error", description: (error as { error?: string })?.error || "Failed to update invoice.", variant: "destructive" });
       }
     });
+  };
+
+  const quickUpdateSubcat = (subcat: ExpenseSubcat) => {
+    setSubcatSaving(subcat);
+    updateMutation.mutate(
+      { id, data: { subcategory: subcat, category: "expenses" } as Parameters<typeof updateMutation.mutate>[0]["data"] },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getGetInvoiceQueryKey(id) });
+          toast({ title: "✓ تم تحديث التصنيف", description: EXPENSE_SUBCATS.find(s => s.key === subcat)?.icon + " " + EXPENSE_SUBCATS.find(s => s.key === subcat)?.label });
+          setSubcatSaving(null);
+        },
+        onError: () => { setSubcatSaving(null); },
+      }
+    );
   };
 
   const handleDelete = () => {
@@ -218,6 +245,54 @@ export default function InvoiceDetail() {
           )}
         </div>
       </div>
+
+      {/* ── Subcategory Quick-Select (expense invoices) ─────────────────── */}
+      <Card dir="rtl" className="border-red-100 bg-red-50/30">
+        <CardContent className="pt-4 pb-3 px-4">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="text-sm font-semibold text-red-700">نوع الإيصال / التصنيف</span>
+            {invoice.subcategory && (() => {
+              const sc = EXPENSE_SUBCATS.find(s => s.key === invoice.subcategory);
+              return sc ? (
+                <Badge variant="outline" className="border-red-300 text-red-700 bg-white gap-1 text-xs">
+                  {sc.icon} {sc.label}
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="text-muted-foreground text-xs">{invoice.subcategory}</Badge>
+              );
+            })()}
+            {!invoice.subcategory && (
+              <Badge variant="outline" className="text-muted-foreground text-xs">غير مصنّف</Badge>
+            )}
+          </div>
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+            {EXPENSE_SUBCATS.map((sc) => {
+              const isActive = invoice.subcategory === sc.key;
+              const isSaving = subcatSaving === sc.key;
+              return (
+                <button
+                  key={sc.key}
+                  type="button"
+                  onClick={() => quickUpdateSubcat(sc.key)}
+                  disabled={!!subcatSaving}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-1 rounded-lg border text-xs font-medium transition-all disabled:opacity-60
+                    ${isActive
+                      ? "bg-red-100 border-red-400 text-red-800 font-semibold shadow-sm"
+                      : "bg-white border-slate-200 text-slate-600 hover:border-red-300 hover:bg-red-50"
+                    }`}
+                >
+                  {isSaving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <span>{sc.icon}</span>
+                  )}
+                  <span>{sc.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
 
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
