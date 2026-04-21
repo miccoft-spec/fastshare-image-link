@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   UploadCloud, Loader2, File, AlertCircle, ChevronLeft, ChevronRight,
-  Receipt, TrendingUp, ShoppingBag, List, ArrowLeft, BarChart3, Landmark,
+  Receipt, TrendingUp, ShoppingBag, List, ArrowLeft, BarChart3, Landmark, Users,
 } from "lucide-react";
 import { EditProjectDialog } from "@/components/edit-project-dialog";
 
@@ -126,6 +126,12 @@ export default function ProjectDetail() {
             <Link href={`/projects/${projectId}/report`}>
               <BarChart3 className="h-4 w-4 mr-2" />
               التقرير
+            </Link>
+          </Button>
+          <Button asChild size="sm" className="bg-violet-600 hover:bg-violet-700 text-white">
+            <Link href={`/projects/${projectId}/employees`}>
+              <Users className="h-4 w-4 mr-2" />
+              الموظفون
             </Link>
           </Button>
           <Button asChild size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white">
