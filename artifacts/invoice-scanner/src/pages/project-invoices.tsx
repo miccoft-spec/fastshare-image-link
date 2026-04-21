@@ -8,7 +8,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2, TrendingDown, TrendingUp, Trash2, FilePlus } from "lucide-react";
+import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2, TrendingDown, TrendingUp, Trash2, FilePlus, Search, X } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
@@ -27,6 +28,7 @@ export default function ProjectInvoices() {
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [yearFilter, setYearFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [exporting, setExporting] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
   const [showExpenseDialog, setShowExpenseDialog] = useState(false);
@@ -44,6 +46,8 @@ export default function ProjectInvoices() {
     { query: { queryKey: getGetProjectQueryKey(projectId) } }
   );
 
+  const trimmedQ = searchQuery.trim() || undefined;
+
   const queryParams = {
     projectId,
     page,
@@ -51,6 +55,7 @@ export default function ProjectInvoices() {
     year: selectedYear,
     type: selectedType,
     category: selectedCategory,
+    q: trimmedQ,
   };
 
   const { data, isLoading } = useListInvoices(
@@ -204,6 +209,27 @@ export default function ProjectInvoices() {
 
         {/* Filters + Export */}
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Search */}
+          <div className="relative">
+            <Search className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              placeholder="بحث: مورد، رقم فاتورة..."
+              value={searchQuery}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
+              className="h-8 w-52 text-sm pr-8 pl-7"
+              dir="rtl"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => { setSearchQuery(""); setPage(1); }}
+                className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
           {/* Year filter */}
           <Select
             value={yearFilter}

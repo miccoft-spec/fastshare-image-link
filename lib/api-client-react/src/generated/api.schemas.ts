@@ -270,6 +270,7 @@ export type ListInvoicesParams = {
   type?: ListInvoicesType;
   category?: ListInvoicesCategory;
   subcategory?: ListInvoicesSubcategory;
+  q?: string;
   page?: number;
   limit?: number;
 };

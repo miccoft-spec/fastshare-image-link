@@ -154,6 +154,7 @@ export const ListInvoicesQueryParams = zod.object({
   subcategory: zod
     .enum(["rent", "salaries", "shop_expenses", "item", "fuel", "purchases", "maintenance", "other_expenses"])
     .optional(),
+  q: zod.string().optional(),
   page: zod.coerce.number().default(listInvoicesQueryPageDefault),
   limit: zod.coerce.number().default(listInvoicesQueryLimitDefault),
 });
