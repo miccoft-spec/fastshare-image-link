@@ -111,8 +111,8 @@ function getDocTitle(docType: DocType, lang: Lang) {
 }
 
 /* ─── Standalone Invoice HTML for export ─── */
-function InvoiceDocument({ v, logo, totals, lang, docType }: {
-  v: Partial<FormValues>; logo: string | null;
+function InvoiceDocument({ v, logo, stamp, signature, totals, lang, docType }: {
+  v: Partial<FormValues>; logo: string | null; stamp: string | null; signature: string | null;
   totals: { subtotal: number; vat: number; total: number }; lang: Lang; docType: DocType;
 }) {
   const currency = v.currency || "AED";
@@ -248,8 +248,27 @@ function InvoiceDocument({ v, logo, totals, lang, docType }: {
         </div>
       )}
 
+      {/* Stamp & Signature */}
+      {(stamp || signature) && (
+        <div style={{ marginTop: "28px", display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "24px" }}>
+          {signature && (
+            <div style={{ textAlign: "center" }}>
+              <img src={signature} alt="signature" style={{ height: "72px", maxWidth: "160px", objectFit: "contain", display: "block", marginBottom: "6px" }} crossOrigin="anonymous" />
+              <div style={{ width: "160px", height: "1px", background: "#cbd5e1" }} />
+              <div style={{ fontSize: "10px", color: "#94a3b8", marginTop: "4px" }}>{lang === "en" ? "Authorized Signature" : lang === "ar" ? "التوقيع المعتمد" : "التوقيع / Signature"}</div>
+            </div>
+          )}
+          {stamp && (
+            <div style={{ textAlign: "center" }}>
+              <img src={stamp} alt="stamp" style={{ height: "90px", maxWidth: "90px", objectFit: "contain", display: "block", margin: "0 auto 4px" }} crossOrigin="anonymous" />
+              <div style={{ fontSize: "10px", color: "#94a3b8" }}>{lang === "en" ? "Official Stamp" : lang === "ar" ? "الختم الرسمي" : "الختم / Stamp"}</div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Footer */}
-      <div style={{ marginTop: "32px", paddingTop: "12px", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", color: "#94a3b8", fontSize: "10px" }}>
+      <div style={{ marginTop: "24px", paddingTop: "12px", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", color: "#94a3b8", fontSize: "10px" }}>
         <span>{companyDisplay}</span>
         <span>{lbl("thanks", lang)}</span>
       </div>
@@ -258,7 +277,7 @@ function InvoiceDocument({ v, logo, totals, lang, docType }: {
 }
 
 /* ─── Capture invoice to canvas (off-screen) ─── */
-async function captureInvoice(v: Partial<FormValues>, logo: string | null, totals: { subtotal: number; vat: number; total: number }) {
+async function captureInvoice(v: Partial<FormValues>, logo: string | null, stamp: string | null, signature: string | null, totals: { subtotal: number; vat: number; total: number }) {
   const lang = (v.lang || "both") as Lang;
   const wrapper = document.createElement("div");
   wrapper.style.cssText = "position:fixed;left:-9999px;top:-9999px;z-index:-1;";
@@ -267,7 +286,7 @@ async function captureInvoice(v: Partial<FormValues>, logo: string | null, total
   const root = createRoot(wrapper);
   await new Promise<void>((resolve) => {
     const dt = (v.docType || "tax_invoice") as DocType;
-    root.render(<InvoiceDocument v={v} logo={logo} totals={totals} lang={lang} docType={dt} />);
+    root.render(<InvoiceDocument v={v} logo={logo} stamp={stamp} signature={signature} totals={totals} lang={lang} docType={dt} />);
     setTimeout(resolve, 400);
   });
 
@@ -300,10 +319,14 @@ export default function IssueInvoice() {
   })();
 
   const [logo, setLogo] = useState<string | null>(null);
+  const [stamp, setStamp] = useState<string | null>(null);
+  const [signature, setSignature] = useState<string | null>(null);
   const [exporting, setExporting] = useState<"pdf" | "image" | "word" | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedInvoiceId, setSavedInvoiceId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const stampInputRef = useRef<HTMLInputElement>(null);
+  const signatureInputRef = useRef<HTMLInputElement>(null);
   const createInvoiceMutation = useCreateInvoice();
 
   /* ── Load project data for pre-fill ── */
@@ -439,11 +462,35 @@ export default function IssueInvoice() {
     reader.readAsDataURL(file);
   }, [toast]);
 
+  const handleStampUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast({ title: "حجم الملف كبير جداً", description: "الحد الأقصى 2 ميجابايت", variant: "destructive" });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => setStamp(ev.target?.result as string);
+    reader.readAsDataURL(file);
+  }, [toast]);
+
+  const handleSignatureUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast({ title: "حجم الملف كبير جداً", description: "الحد الأقصى 2 ميجابايت", variant: "destructive" });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => setSignature(ev.target?.result as string);
+    reader.readAsDataURL(file);
+  }, [toast]);
+
   /* ── Exports ── */
   const exportPDF = async () => {
     setExporting("pdf");
     try {
-      const canvas = await captureInvoice(watchedValues, logo, totals);
+      const canvas = await captureInvoice(watchedValues, logo, stamp, signature, totals);
       const imgData = canvas.toDataURL("image/png");
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
       const pageW = pdf.internal.pageSize.getWidth();
@@ -477,7 +524,7 @@ export default function IssueInvoice() {
   const exportImage = async () => {
     setExporting("image");
     try {
-      const canvas = await captureInvoice(watchedValues, logo, totals);
+      const canvas = await captureInvoice(watchedValues, logo, stamp, signature, totals);
       canvas.toBlob((blob) => {
         if (!blob) return;
         const a = document.createElement("a");
@@ -947,6 +994,56 @@ export default function IssueInvoice() {
                 </div>
               </CardContent>
             </Card>
+            {/* Stamp & Signature */}
+            <Card className="border-slate-200">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <ImageIcon className="h-4 w-4" />الختم والتوقيع / Stamp & Signature
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 gap-4">
+                  {/* Signature */}
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">التوقيع / Signature</Label>
+                    {signature ? (
+                      <div className="flex items-center gap-2">
+                        <img src={signature} alt="signature" className="h-14 w-auto max-w-[120px] object-contain rounded border p-1" />
+                        <Button type="button" variant="ghost" size="sm" className="text-destructive h-7"
+                          onClick={() => { setSignature(null); if (signatureInputRef.current) signatureInputRef.current.value = ""; }}>
+                          <X className="h-3.5 w-3.5 mr-1" /> حذف
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="border-2 border-dashed rounded-lg p-3 text-center cursor-pointer hover:bg-muted/30 transition" onClick={() => signatureInputRef.current?.click()}>
+                        <Upload className="h-5 w-5 text-muted-foreground mx-auto mb-1" />
+                        <p className="text-[10px] text-muted-foreground">انقر لرفع التوقيع</p>
+                        <input ref={signatureInputRef} type="file" accept="image/*" className="hidden" onChange={handleSignatureUpload} />
+                      </div>
+                    )}
+                  </div>
+                  {/* Stamp */}
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">الختم / Stamp</Label>
+                    {stamp ? (
+                      <div className="flex items-center gap-2">
+                        <img src={stamp} alt="stamp" className="h-14 w-auto max-w-[80px] object-contain rounded border p-1" />
+                        <Button type="button" variant="ghost" size="sm" className="text-destructive h-7"
+                          onClick={() => { setStamp(null); if (stampInputRef.current) stampInputRef.current.value = ""; }}>
+                          <X className="h-3.5 w-3.5 mr-1" /> حذف
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="border-2 border-dashed rounded-lg p-3 text-center cursor-pointer hover:bg-muted/30 transition" onClick={() => stampInputRef.current?.click()}>
+                        <Upload className="h-5 w-5 text-muted-foreground mx-auto mb-1" />
+                        <p className="text-[10px] text-muted-foreground">انقر لرفع الختم</p>
+                        <input ref={stampInputRef} type="file" accept="image/*" className="hidden" onChange={handleStampUpload} />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           </Form>
         </div>
 
@@ -969,7 +1066,7 @@ export default function IssueInvoice() {
             </div>
             <div className="overflow-auto bg-gray-100 p-4">
               <div className="mx-auto" style={{ width: "fit-content" }}>
-                <InvoiceDocument v={watchedValues} logo={logo} totals={totals} lang={lang} docType={docType} />
+                <InvoiceDocument v={watchedValues} logo={logo} stamp={stamp} signature={signature} totals={totals} lang={lang} docType={docType} />
               </div>
             </div>
           </div>
