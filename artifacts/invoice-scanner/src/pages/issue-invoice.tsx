@@ -156,7 +156,7 @@ function InvoiceDocument({ v, logo, stamp, signature, totals, lang, docType }: {
       {/* Header band */}
       <div style={{ background: "#1e293b", color: "#fff", padding: "20px 24px", borderRadius: "10px", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "24px" }}>
         <div>
-          {logo && <img src={logo} alt="logo" style={{ height: "48px", maxWidth: "140px", objectFit: "contain", marginBottom: "8px", display: "block" }} crossOrigin="anonymous" />}
+          {logo && <img src={logo} alt="logo" style={{ height: "150px", maxWidth: "150px", objectFit: "contain", marginBottom: "8px", display: "block" }} crossOrigin="anonymous" />}
           <div style={{ fontWeight: "700", fontSize: "16px" }}>{companyDisplay}</div>
           {v.companyTrn && <div style={{ fontSize: "11px", opacity: 0.7 }}>{lbl("trn", lang)}: {v.companyTrn}</div>}
           {companyAddr && <div style={{ fontSize: "11px", opacity: 0.7 }}>{companyAddr}</div>}
