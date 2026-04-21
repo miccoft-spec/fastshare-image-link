@@ -5,13 +5,15 @@ import {
   getListInvoicesQueryKey,
   useGetInvoiceYears,
   getGetInvoiceYearsQueryKey,
+  useGetProject,
+  getGetProjectQueryKey,
 } from "@workspace/api-client-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ChevronDown, ChevronUp, BarChart3 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ChevronDown, ChevronUp, BarChart3, ArrowRight } from "lucide-react";
 
 const SUBCATS = [
   { key: "fuel",           label: "بترول",           icon: "⛽", color: "border-orange-400 bg-orange-50 text-orange-800" },
@@ -25,7 +27,11 @@ const SUBCATS = [
   { key: "__unclassified", label: "غير مصنّف",         icon: "❓", color: "border-gray-300 bg-gray-50 text-gray-600" },
 ];
 
-export default function CategoryReport() {
+interface Props {
+  projectId?: number;
+}
+
+export default function CategoryReport({ projectId }: Props) {
   const [year, setYear] = useState<string>(new Date().getFullYear().toString());
   const [expanded, setExpanded] = useState<string | null>(null);
 
@@ -33,11 +39,17 @@ export default function CategoryReport() {
     query: { queryKey: getGetInvoiceYearsQueryKey() }
   });
 
+  const { data: project } = useGetProject(
+    projectId!,
+    { query: { queryKey: getGetProjectQueryKey(projectId!), enabled: !!projectId } }
+  );
+
   const queryParams = useMemo(() => {
     const p: any = { category: "expenses", limit: 1000, page: 1 };
     if (year !== "all") p.year = parseInt(year, 10);
+    if (projectId) p.projectId = projectId;
     return p;
-  }, [year]);
+  }, [year, projectId]);
 
   const { data, isLoading } = useListInvoices(queryParams, {
     query: { queryKey: getListInvoicesQueryKey(queryParams) }
@@ -70,15 +82,36 @@ export default function CategoryReport() {
   return (
     <div className="space-y-6" dir="rtl">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <BarChart3 className="h-6 w-6 text-primary" />
-            تقارير الأصناف
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            ملخص المصاريف مقسّمة حسب نوع الصنف
-          </p>
+      <div className="flex items-start justify-between flex-wrap gap-4">
+        <div className="flex items-start gap-3">
+          {projectId && (
+            <Button asChild variant="ghost" size="sm" className="mt-1">
+              <Link href={`/projects/${projectId}`}>
+                <ArrowRight className="h-4 w-4 ml-1" />
+                رجوع
+              </Link>
+            </Button>
+          )}
+          <div>
+            <h1 className="text-2xl font-bold flex items-center gap-2">
+              <BarChart3 className="h-6 w-6 text-primary" />
+              تقارير الأصناف
+            </h1>
+            {projectId && project && (
+              <p className="text-muted-foreground text-sm mt-0.5 flex items-center gap-1.5">
+                <span
+                  className="inline-block w-2.5 h-2.5 rounded-full"
+                  style={{ backgroundColor: project.color }}
+                />
+                {project.name}
+              </p>
+            )}
+            {!projectId && (
+              <p className="text-muted-foreground text-sm mt-1">
+                ملخص المصاريف مقسّمة حسب نوع الصنف — كل المشاريع
+              </p>
+            )}
+          </div>
         </div>
         <Select value={year} onValueChange={setYear}>
           <SelectTrigger className="w-36">
@@ -133,7 +166,7 @@ export default function CategoryReport() {
         <Card>
           <CardContent className="py-12 text-center text-muted-foreground">
             <p className="text-4xl mb-3">📂</p>
-            <p className="font-medium">لا توجد فواتير مصاريف لهذه السنة</p>
+            <p className="font-medium">لا توجد فواتير مصاريف{projectId ? " لهذا المشروع" : ""}</p>
             <p className="text-sm mt-1">قم بمسح فواتير وتصنيفها كمصاريف لتظهر هنا</p>
           </CardContent>
         </Card>
@@ -142,12 +175,9 @@ export default function CategoryReport() {
       {/* Category cards + expandable tables */}
       {!isLoading && summary.map(sc => (
         <div key={sc.key} className="rounded-xl border overflow-hidden">
-          {/* Card header — click to expand */}
           <button
             type="button"
-            className={`w-full flex items-center justify-between p-4 border-b-0 hover:opacity-90 transition-opacity ${
-              expanded === sc.key ? "border-b" : ""
-            } ${sc.color}`}
+            className={`w-full flex items-center justify-between p-4 hover:opacity-90 transition-opacity ${sc.color}`}
             onClick={() => setExpanded(prev => prev === sc.key ? null : sc.key)}
           >
             <div className="flex items-center gap-3">
@@ -167,16 +197,13 @@ export default function CategoryReport() {
                   ضريبة: {sc.vat.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AED
                 </p>
               </div>
-              <div>
-                {expanded === sc.key
-                  ? <ChevronUp className="h-5 w-5 opacity-60" />
-                  : <ChevronDown className="h-5 w-5 opacity-60" />
-                }
-              </div>
+              {expanded === sc.key
+                ? <ChevronUp className="h-5 w-5 opacity-60" />
+                : <ChevronDown className="h-5 w-5 opacity-60" />
+              }
             </div>
           </button>
 
-          {/* Expandable invoice table */}
           {expanded === sc.key && (
             <div className="overflow-x-auto bg-white">
               <Table>
@@ -193,19 +220,13 @@ export default function CategoryReport() {
                   {sc.invoices.map(inv => (
                     <TableRow key={inv.id} className="hover:bg-muted/30 cursor-pointer">
                       <TableCell className="font-mono text-xs text-primary font-medium">
-                        <Link href={`/invoices/${inv.id}`}>
-                          {inv.internalNumber}
-                        </Link>
+                        <Link href={`/invoices/${inv.id}`}>{inv.internalNumber}</Link>
                       </TableCell>
                       <TableCell dir="auto">
-                        <Link href={`/invoices/${inv.id}`}>
-                          {inv.supplier || "—"}
-                        </Link>
+                        <Link href={`/invoices/${inv.id}`}>{inv.supplier || "—"}</Link>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        <Link href={`/invoices/${inv.id}`}>
-                          {inv.date || "—"}
-                        </Link>
+                        <Link href={`/invoices/${inv.id}`}>{inv.date || "—"}</Link>
                       </TableCell>
                       <TableCell className="font-semibold tabular-nums">
                         <Link href={`/invoices/${inv.id}`}>

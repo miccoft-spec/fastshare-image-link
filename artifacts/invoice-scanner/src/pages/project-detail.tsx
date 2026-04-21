@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Badge } from "@/components/ui/badge";
 import {
   UploadCloud, Loader2, File, AlertCircle, ChevronLeft, ChevronRight,
-  Receipt, TrendingUp, ShoppingBag, List, ArrowLeft, BarChart3, Landmark, Users,
+  Receipt, TrendingUp, ShoppingBag, List, ArrowLeft, BarChart3, Landmark, Users, PieChart,
   CheckCircle2, XCircle, Clock, Images, Layers,
 } from "lucide-react";
 import { EditProjectDialog } from "@/components/edit-project-dialog";
@@ -250,6 +250,12 @@ export default function ProjectDetail() {
             <Link href={`/projects/${projectId}/report`}>
               <BarChart3 className="h-4 w-4 mr-2" />
               التقرير
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm" className="border-orange-300 text-orange-700 hover:bg-orange-50">
+            <Link href={`/projects/${projectId}/category-report`}>
+              <PieChart className="h-4 w-4 mr-2" />
+              تقارير الأصناف
             </Link>
           </Button>
           <Button asChild size="sm" className="bg-violet-600 hover:bg-violet-700 text-white">
