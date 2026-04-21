@@ -237,6 +237,12 @@ export const GetInvoiceStatsResponse = zod.object({
       totalAmount: zod.number(),
     }),
   ),
+  byEntryDate: zod.array(
+    zod.object({
+      entryDate: zod.string(),
+      count: zod.number(),
+    }),
+  ),
 });
 
 /**

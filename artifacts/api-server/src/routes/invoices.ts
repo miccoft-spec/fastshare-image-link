@@ -319,6 +319,18 @@ router.get("/stats", async (req: Request, res: Response): Promise<void> => {
     .groupBy(invoicesTable.year)
     .orderBy(desc(invoicesTable.year));
 
+  const byEntryDateConds = projectId ? [eq(invoicesTable.projectId, projectId)] : [];
+  const byEntryDateRows = await db
+    .select({
+      entryDate: sql<string>`DATE(${invoicesTable.createdAt})`,
+      cnt: count(),
+    })
+    .from(invoicesTable)
+    .where(byEntryDateConds.length > 0 ? and(...byEntryDateConds) : undefined)
+    .groupBy(sql`DATE(${invoicesTable.createdAt})`)
+    .orderBy(desc(sql`DATE(${invoicesTable.createdAt})`))
+    .limit(60);
+
   res.json({
     totalInvoices: Number(totals?.totalInvoices ?? 0),
     shopInvoices: Number(totals?.shopInvoices ?? 0),
@@ -329,6 +341,10 @@ router.get("/stats", async (req: Request, res: Response): Promise<void> => {
       year: r.year,
       count: Number(r.cnt),
       totalAmount: Number(r.totalAmount ?? 0),
+    })),
+    byEntryDate: byEntryDateRows.map((r) => ({
+      entryDate: r.entryDate,
+      count: Number(r.cnt),
     })),
   });
 });

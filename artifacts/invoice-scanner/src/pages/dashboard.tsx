@@ -13,10 +13,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { Receipt, DollarSign, ListPlus, ArrowLeft, TrendingDown, TrendingUp } from "lucide-react";
+import { Receipt, DollarSign, ListPlus, ArrowLeft, TrendingDown, TrendingUp, CalendarDays } from "lucide-react";
 
 const COLORS = ['hsl(var(--primary))', 'hsl(var(--chart-3))', 'hsl(var(--chart-4))', 'hsl(var(--chart-5))'];
 const CURRENT_YEAR = new Date().getFullYear();
+
+function formatEntryDate(dateStr: string): string {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const d = new Date(dateStr + "T00:00:00");
+  if (d.getTime() === today.getTime()) return "اليوم";
+  if (d.getTime() === yesterday.getTime()) return "أمس";
+  return d.toLocaleDateString("ar-AE", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+}
 
 interface DashboardProps {
   projectId?: number;
@@ -247,6 +258,55 @@ export default function Dashboard({ projectId }: DashboardProps = {}) {
           </CardContent>
         </Card>
       </div>
+
+      {/* Entry Date History */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2">
+            <CalendarDays className="h-5 w-5 text-muted-foreground" />
+            <CardTitle>تاريخ إدخال الفاتورة</CardTitle>
+          </div>
+          <CardDescription>عدد الفواتير المُدخلة في كل يوم</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="space-y-3">
+              {[1,2,3,4].map(i => (
+                <div key={i} className="flex justify-between items-center">
+                  <Skeleton className="h-5 w-40" />
+                  <Skeleton className="h-6 w-16 rounded-full" />
+                </div>
+              ))}
+            </div>
+          ) : stats?.byEntryDate && stats.byEntryDate.length > 0 ? (
+            <div className="divide-y divide-border">
+              {stats.byEntryDate.map((item) => (
+                <div key={item.entryDate} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
+                  <div className="flex items-center gap-3">
+                    <div className="flex flex-col items-center justify-center w-12 h-12 rounded-lg bg-muted text-center">
+                      <span className="text-lg font-bold leading-none">{new Date(item.entryDate + "T00:00:00").getDate()}</span>
+                      <span className="text-[10px] text-muted-foreground leading-none mt-0.5">
+                        {new Date(item.entryDate + "T00:00:00").toLocaleDateString("ar-AE", { month: "short" })}
+                      </span>
+                    </div>
+                    <div>
+                      <p className="font-medium text-sm">{formatEntryDate(item.entryDate)}</p>
+                      <p className="text-xs text-muted-foreground">{item.entryDate}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center justify-center rounded-full bg-primary/10 text-primary text-sm font-semibold px-3 py-1 min-w-[3rem]">
+                      {item.count} {item.count === 1 ? "فاتورة" : "فواتير"}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground text-sm">لا توجد فواتير مُدخلة بعد</div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Quick links */}
       {projectId && (

@@ -251,6 +251,11 @@ export type InvoiceStatsByYearItem = {
   totalAmount: number;
 };
 
+export type InvoiceStatsByEntryDateItem = {
+  entryDate: string;
+  count: number;
+};
+
 export interface InvoiceStats {
   totalInvoices: number;
   shopInvoices: number;
@@ -258,6 +263,7 @@ export interface InvoiceStats {
   totalAmount: number;
   totalVat: number;
   byYear: InvoiceStatsByYearItem[];
+  byEntryDate: InvoiceStatsByEntryDateItem[];
 }
 
 export type AnalyzeInvoiceBody = {
