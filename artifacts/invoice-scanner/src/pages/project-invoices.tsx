@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useLocation, Link } from "wouter";
 import { useListInvoices, useGetProject, useDeleteInvoice, getListInvoicesQueryKey, getGetProjectQueryKey, listInvoices } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ export default function ProjectInvoices() {
   const [yearFilter, setYearFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [debouncedQ, setDebouncedQ] = useState<string>("");
   const [exporting, setExporting] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
   const [showExpenseDialog, setShowExpenseDialog] = useState(false);
@@ -46,21 +47,26 @@ export default function ProjectInvoices() {
     { query: { queryKey: getGetProjectQueryKey(projectId) } }
   );
 
-  const trimmedQ = searchQuery.trim() || undefined;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQ(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const queryParams = {
     projectId,
     page,
     limit: LIMIT,
-    year: selectedYear,
-    type: selectedType,
-    category: selectedCategory,
-    q: trimmedQ,
+    ...(selectedYear !== undefined && { year: selectedYear }),
+    ...(selectedType !== undefined && { type: selectedType }),
+    ...(selectedCategory !== undefined && { category: selectedCategory }),
+    ...(debouncedQ && { q: debouncedQ }),
   };
 
   const { data, isLoading } = useListInvoices(
     queryParams,
-    { query: { queryKey: getListInvoicesQueryKey(queryParams) } }
+    { query: { queryKey: getListInvoicesQueryKey(queryParams), staleTime: 0 } }
   );
 
   const totalPages = data ? Math.ceil(data.total / LIMIT) : 1;
@@ -222,7 +228,7 @@ export default function ProjectInvoices() {
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => { setSearchQuery(""); setPage(1); }}
+                onClick={() => { setSearchQuery(""); setDebouncedQ(""); setPage(1); }}
                 className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X className="h-3.5 w-3.5" />
