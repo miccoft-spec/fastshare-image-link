@@ -338,15 +338,22 @@ export default function ProjectInvoices() {
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <Badge
-                          variant={inv.type === "itemized" ? "default" : "secondary"}
-                          className="text-xs gap-1"
-                        >
-                          {inv.type === "itemized"
-                            ? <><List className="h-3 w-3" /> مفصّلة</>
-                            : <><ShoppingBag className="h-3 w-3" /> إيصال</>
-                          }
-                        </Badge>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <Badge
+                            variant={inv.type === "itemized" ? "default" : "secondary"}
+                            className="text-xs gap-1"
+                          >
+                            {inv.type === "itemized"
+                              ? <><List className="h-3 w-3" /> مفصّلة</>
+                              : <><ShoppingBag className="h-3 w-3" /> إيصال</>
+                            }
+                          </Badge>
+                          {inv.subcategory && (
+                            <Badge variant="outline" className="text-xs border-orange-300 text-orange-700 bg-orange-50">
+                              {subcategoryLabel(inv.subcategory as string)}
+                            </Badge>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="tabular-nums">{inv.vat.toFixed(2)}</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">

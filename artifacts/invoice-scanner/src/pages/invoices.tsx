@@ -17,6 +17,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Search, Filter, FileText, ChevronLeft, ChevronRight } from "lucide-react";
 import { format } from "date-fns";
 
+function subcategoryLabel(sub: string | undefined): string {
+  const map: Record<string, string> = {
+    fuel:           "⛽ بترول",
+    purchases:      "🛒 مشتريات",
+    maintenance:    "🔧 صيانة",
+    other_expenses: "📋 مصاريف أخرى",
+    item:           "🛒 مشتريات",
+    shop_expenses:  "📋 مصاريف تشغيلية",
+    rent:           "🏢 إيجار",
+    salaries:       "👥 رواتب",
+  };
+  return sub ? (map[sub] ?? sub) : "";
+}
+
 export default function Invoices() {
   const [page, setPage] = useState(1);
   const [year, setYear] = useState<string>("all");
@@ -140,9 +154,16 @@ export default function Invoices() {
                       </TableCell>
                       <TableCell>
                         <Link href={`/invoices/${invoice.id}`}>
-                          <Badge variant={invoice.type === 'shop' ? 'secondary' : 'default'}>
-                            {invoice.type}
-                          </Badge>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <Badge variant={invoice.type === 'shop' ? 'secondary' : 'default'}>
+                              {invoice.type === 'itemized' ? 'مفصّلة' : 'إيصال'}
+                            </Badge>
+                            {invoice.subcategory && (
+                              <Badge variant="outline" className="text-xs border-orange-300 text-orange-700 bg-orange-50">
+                                {subcategoryLabel(invoice.subcategory as string)}
+                              </Badge>
+                            )}
+                          </div>
                         </Link>
                       </TableCell>
                       <TableCell className="text-right font-medium">
