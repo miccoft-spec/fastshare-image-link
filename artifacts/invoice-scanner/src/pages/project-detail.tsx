@@ -1,16 +1,30 @@
 import { useState, useCallback, useRef } from "react";
 import { useLocation, useParams, Link } from "wouter";
-import { useGetProject, useAnalyzeInvoice, useListInvoices, getListInvoicesQueryKey, getGetProjectQueryKey } from "@workspace/api-client-react";
+import { useGetProject, useAnalyzeInvoice, useListInvoices, useCreateInvoice, getListInvoicesQueryKey, getGetProjectQueryKey, type AnalyzedInvoice } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { invoiceStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
 import {
   UploadCloud, Loader2, File, AlertCircle, ChevronLeft, ChevronRight,
   Receipt, TrendingUp, ShoppingBag, List, ArrowLeft, BarChart3, Landmark, Users,
+  CheckCircle2, XCircle, Clock, Images, Layers,
 } from "lucide-react";
 import { EditProjectDialog } from "@/components/edit-project-dialog";
+
+type BatchStatus = "pending" | "analyzing" | "saving" | "done" | "error";
+type BatchItem = {
+  file: File;
+  status: BatchStatus;
+  supplier?: string;
+  internalNumber?: string;
+  total?: number;
+  error?: string;
+};
 
 export default function ProjectDetail() {
   const params = useParams<{ id: string }>();
@@ -20,7 +34,11 @@ export default function ProjectDetail() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [isDragging, setIsDragging] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile]             = useState<File | null>(null);
+  const [batchItems, setBatchItems] = useState<BatchItem[]>([]);
+  const [batchOpen, setBatchOpen]   = useState(false);
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [batchDone, setBatchDone]   = useState(false);
 
   const { data: project, isLoading: projectLoading } = useGetProject(
     projectId,
@@ -33,7 +51,10 @@ export default function ProjectDetail() {
   );
 
   const analyzeMutation = useAnalyzeInvoice();
+  const createMutation  = useCreateInvoice();
+  const qc = useQueryClient();
 
+  // ── Single file (original flow) ─────────────────────────────────────────
   const processFile = useCallback((selectedFile: File) => {
     if (selectedFile.type !== "application/pdf" && !selectedFile.type.startsWith("image/")) {
       toast({ title: "نوع ملف غير مدعوم", description: "يرجى رفع صورة أو ملف PDF.", variant: "destructive" });
@@ -61,15 +82,118 @@ export default function ProjectDetail() {
     );
   }, [analyzeMutation, projectId, setLocation, toast]);
 
-  const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); }, []);
-  const handleDragLeave = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(false); }, []);
-  const handleDrop = useCallback((e: React.DragEvent) => {
+  // ── Batch processing ─────────────────────────────────────────────────────
+  const processFiles = useCallback((files: File[]) => {
+    const valid = files
+      .filter((f) => f.type !== "application/pdf" && f.type.startsWith("image/"))
+      .slice(0, 10);
+    const hasPdf = files.some((f) => f.type === "application/pdf");
+
+    if (valid.length === 0 && !hasPdf) {
+      toast({ title: "لا توجد صور صالحة", description: "يجب أن تكون الملفات صوراً (PNG, JPG, WebP)", variant: "destructive" });
+      return;
+    }
+    // If only one non-PDF image, use original single flow
+    if (valid.length === 1 && !hasPdf) {
+      processFile(valid[0]);
+      return;
+    }
+    // Multiple → batch mode
+    const items: BatchItem[] = valid.map((f) => ({ file: f, status: "pending" }));
+    setBatchItems(items);
+    setBatchOpen(true);
+    setBatchRunning(false);
+    setBatchDone(false);
+  }, [processFile, toast]);
+
+  const startBatch = useCallback(async () => {
+    setBatchRunning(true);
+
+    for (let i = 0; i < batchItems.length; i++) {
+      const item = batchItems[i];
+      if (item.status !== "pending") continue;
+
+      // Mark as analyzing
+      setBatchItems((prev) => prev.map((it, idx) => idx === i ? { ...it, status: "analyzing" } : it));
+
+      try {
+        // Step 1: OCR analyze
+        const analyzed = await new Promise<AnalyzedInvoice>((resolve, reject) => {
+          analyzeMutation.mutate(
+            { data: { file: item.file } },
+            { onSuccess: resolve, onError: reject }
+          );
+        });
+
+        // Mark as saving
+        setBatchItems((prev) => prev.map((it, idx) => idx === i ? { ...it, status: "saving" } : it));
+
+        // Step 2: Auto-save to DB
+        const year = analyzed.year ?? new Date().getFullYear();
+        const saved = await new Promise<{ internalNumber: string }>((resolve, reject) => {
+          createMutation.mutate(
+            {
+              data: {
+                projectId,
+                supplier: analyzed.supplier || item.file.name,
+                trn: analyzed.trn ?? null,
+                invoiceNumber: analyzed.invoiceNumber ?? null,
+                date: analyzed.date ?? null,
+                total: analyzed.total ?? 0,
+                vat: analyzed.vat ?? 0,
+                currency: analyzed.currency || "AED",
+                type: analyzed.type || "shop",
+                year,
+                category: analyzed.category ?? "expenses",
+                subcategory: analyzed.subcategory ?? null,
+                confidenceScore: analyzed.confidenceScore ?? null,
+                items: (analyzed.items ?? []).map((it) => ({
+                  itemName: it.itemName,
+                  quantity: it.quantity,
+                  price: it.price,
+                  vat: it.vat,
+                })),
+              } as Parameters<typeof createMutation.mutate>[0]["data"],
+            },
+            { onSuccess: resolve as (v: unknown) => void, onError: reject }
+          );
+        });
+
+        setBatchItems((prev) => prev.map((it, idx) =>
+          idx === i ? {
+            ...it, status: "done",
+            supplier: analyzed.supplier || item.file.name,
+            internalNumber: saved.internalNumber,
+            total: analyzed.total ?? 0,
+          } : it
+        ));
+      } catch (err) {
+        setBatchItems((prev) => prev.map((it, idx) =>
+          idx === i ? { ...it, status: "error", error: "فشل التحليل أو الحفظ" } : it
+        ));
+      }
+    }
+
+    qc.invalidateQueries({ queryKey: getListInvoicesQueryKey({ projectId, limit: 10 }) });
+    qc.invalidateQueries({ queryKey: getGetProjectQueryKey(projectId) });
+    setBatchRunning(false);
+    setBatchDone(true);
+  }, [batchItems, analyzeMutation, createMutation, projectId, qc]);
+
+  const handleDragOver   = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); }, []);
+  const handleDragLeave  = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(false); }, []);
+  const handleDrop       = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    if (e.dataTransfer.files?.[0]) processFile(e.dataTransfer.files[0]);
-  }, [processFile]);
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length > 1) processFiles(files);
+    else if (files[0]) processFile(files[0]);
+  }, [processFile, processFiles]);
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files?.[0]) processFile(e.target.files[0]);
+    const files = Array.from(e.target.files ?? []);
+    if (files.length > 1) processFiles(files);
+    else if (files[0]) processFile(files[0]);
+    e.target.value = ""; // reset so same files can be re-selected
   };
 
   if (projectLoading) {
@@ -210,7 +334,8 @@ export default function ProjectDetail() {
                   type="file"
                   ref={fileInputRef}
                   className="hidden"
-                  accept="application/pdf,image/*"
+                  accept="image/*"
+                  multiple
                   onChange={handleFileChange}
                 />
                 {analyzeMutation.isPending ? (
@@ -224,13 +349,21 @@ export default function ProjectDetail() {
                 ) : (
                   <div className="flex flex-col items-center space-y-4">
                     <div className="p-4 rounded-full" style={{ backgroundColor: project.color + "15" }}>
-                      <UploadCloud className="h-10 w-10" style={{ color: project.color }} />
+                      <Images className="h-10 w-10" style={{ color: project.color }} />
                     </div>
                     <div>
-                      <h3 className="text-lg font-semibold">رفع فاتورة لـ {project.name}</h3>
-                      <p className="text-muted-foreground text-sm mt-1">اسحب وأفلت أو اضغط للاختيار</p>
+                      <h3 className="text-lg font-semibold">رفع فواتير لـ {project.name}</h3>
+                      <p className="text-muted-foreground text-sm mt-1">اسحب وأفلت أو اضغط للاختيار — حتى 10 صور دفعة واحدة</p>
                     </div>
-                    <p className="text-xs text-slate-500">PDF • PNG • JPG • WebP</p>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="text-xs gap-1">
+                        <Layers className="h-3 w-3" />صورة واحدة: مراجعة يدوية
+                      </Badge>
+                      <Badge variant="outline" className="text-xs gap-1 bg-primary/5 border-primary/30 text-primary">
+                        <Images className="h-3 w-3" />صور متعددة: حفظ تلقائي
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-slate-500">PNG • JPG • WebP (حتى 10 صور)</p>
                   </div>
                 )}
               </div>
@@ -301,6 +434,106 @@ export default function ProjectDetail() {
           </Card>
         </div>
       </div>
+
+      {/* ── Batch Upload Dialog ──────────────────────────────────────────── */}
+      <Dialog open={batchOpen} onOpenChange={(o) => { if (!o && !batchRunning) { setBatchOpen(false); setBatchItems([]); } }}>
+        <DialogContent className="sm:max-w-lg" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Images className="h-5 w-5 text-primary" />
+              رفع {batchItems.length} فاتورة دفعة واحدة
+            </DialogTitle>
+            <DialogDescription>
+              سيتم تحليل كل صورة بالذكاء الاصطناعي وحفظها تلقائياً في قائمة فواتير الشركة
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2 max-h-72 overflow-y-auto pl-1">
+            {batchItems.map((item, idx) => (
+              <div key={idx} className="flex items-center gap-3 rounded-lg border p-2.5 bg-slate-50">
+                {/* Status icon */}
+                <div className="flex-shrink-0">
+                  {item.status === "pending"   && <Clock className="h-5 w-5 text-slate-400" />}
+                  {item.status === "analyzing" && <Loader2 className="h-5 w-5 animate-spin text-amber-500" />}
+                  {item.status === "saving"    && <Loader2 className="h-5 w-5 animate-spin text-blue-500" />}
+                  {item.status === "done"      && <CheckCircle2 className="h-5 w-5 text-emerald-600" />}
+                  {item.status === "error"     && <XCircle className="h-5 w-5 text-red-500" />}
+                </div>
+                {/* File info */}
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium truncate text-slate-700">{item.file.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {item.status === "pending"   && "في الانتظار..."}
+                    {item.status === "analyzing" && "جاري التحليل بالذكاء الاصطناعي..."}
+                    {item.status === "saving"    && "جاري الحفظ..."}
+                    {item.status === "done"      && `✓ ${item.internalNumber} — ${item.supplier}`}
+                    {item.status === "error"     && item.error}
+                  </p>
+                </div>
+                {/* Amount */}
+                {item.status === "done" && item.total !== undefined && (
+                  <span className="text-sm font-mono font-semibold text-emerald-700 flex-shrink-0" dir="ltr">
+                    {item.total.toFixed(2)}
+                  </span>
+                )}
+                {/* Index badge */}
+                {item.status === "pending" && (
+                  <span className="text-xs text-muted-foreground flex-shrink-0">{idx + 1}/{batchItems.length}</span>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Summary after done */}
+          {batchDone && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-sm text-emerald-800 text-center">
+              ✓ تم الانتهاء — {batchItems.filter((i) => i.status === "done").length} فاتورة محفوظة
+              {batchItems.filter((i) => i.status === "error").length > 0 && (
+                <span className="text-red-700">
+                  {" "}| {batchItems.filter((i) => i.status === "error").length} أخطاء
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Progress bar */}
+          {batchRunning && (
+            <div className="space-y-1">
+              <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-primary rounded-full transition-all duration-300"
+                  style={{ width: `${(batchItems.filter((i) => ["done","error"].includes(i.status)).length / batchItems.length) * 100}%` }}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground text-center">
+                {batchItems.filter((i) => ["done","error"].includes(i.status)).length} / {batchItems.length}
+              </p>
+            </div>
+          )}
+
+          <div className="flex gap-2 justify-end">
+            {!batchRunning && !batchDone && (
+              <>
+                <Button variant="outline" onClick={() => { setBatchOpen(false); setBatchItems([]); }}>إلغاء</Button>
+                <Button onClick={startBatch} className="gap-1.5">
+                  <Images className="h-4 w-4" />
+                  ابدأ المعالجة ({batchItems.length} صور)
+                </Button>
+              </>
+            )}
+            {batchDone && (
+              <Button onClick={() => { setBatchOpen(false); setBatchItems([]); setBatchDone(false); }}>
+                إغلاق
+              </Button>
+            )}
+            {batchRunning && (
+              <Button disabled variant="outline">
+                <Loader2 className="h-4 w-4 animate-spin ml-2" />جاري المعالجة...
+              </Button>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
