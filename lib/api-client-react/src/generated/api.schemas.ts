@@ -307,6 +307,7 @@ export const ListInvoicesSubcategory = {
 
 export type GetInvoiceStatsParams = {
   year?: number;
+  projectId?: number;
 };
 
 export type GetInvoiceYears200 = {

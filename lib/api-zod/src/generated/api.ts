@@ -221,6 +221,7 @@ export const CreateInvoiceBody = zod.object({
  */
 export const GetInvoiceStatsQueryParams = zod.object({
   year: zod.coerce.number().optional(),
+  projectId: zod.coerce.number().optional(),
 });
 
 export const GetInvoiceStatsResponse = zod.object({

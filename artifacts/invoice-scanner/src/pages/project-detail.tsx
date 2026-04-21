@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   UploadCloud, Loader2, File, AlertCircle, ChevronLeft, ChevronRight,
   Receipt, TrendingUp, ShoppingBag, List, ArrowLeft, BarChart3, Landmark, Users, PieChart,
-  CheckCircle2, XCircle, Clock, Images, Layers,
+  CheckCircle2, XCircle, Clock, Images, Layers, LayoutDashboard,
 } from "lucide-react";
 import { EditProjectDialog } from "@/components/edit-project-dialog";
 
@@ -246,6 +246,12 @@ export default function ProjectDetail() {
         </div>
         <div className="flex items-center gap-2">
           <EditProjectDialog project={project} />
+          <Button asChild variant="outline" size="sm" className="border-sky-300 text-sky-700 hover:bg-sky-50">
+            <Link href={`/projects/${projectId}/dashboard`}>
+              <LayoutDashboard className="h-4 w-4 mr-2" />
+              لوحة التحكم
+            </Link>
+          </Button>
           <Button asChild variant="outline" size="sm">
             <Link href={`/projects/${projectId}/report`}>
               <BarChart3 className="h-4 w-4 mr-2" />

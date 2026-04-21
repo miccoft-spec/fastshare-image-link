@@ -289,9 +289,12 @@ router.get("/stats", async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  const { year } = queryResult.data;
+  const { year, projectId } = queryResult.data;
 
-  const whereClause = year ? eq(invoicesTable.year, year) : undefined;
+  const statsConds = [];
+  if (year) statsConds.push(eq(invoicesTable.year, year));
+  if (projectId) statsConds.push(eq(invoicesTable.projectId, projectId));
+  const whereClause = statsConds.length > 0 ? and(...statsConds) : undefined;
 
   const [totals] = await db
     .select({
@@ -304,6 +307,7 @@ router.get("/stats", async (req: Request, res: Response): Promise<void> => {
     .from(invoicesTable)
     .where(whereClause);
 
+  const byYearConds = projectId ? [eq(invoicesTable.projectId, projectId)] : [];
   const byYearRows = await db
     .select({
       year: invoicesTable.year,
@@ -311,6 +315,7 @@ router.get("/stats", async (req: Request, res: Response): Promise<void> => {
       totalAmount: sum(invoicesTable.total),
     })
     .from(invoicesTable)
+    .where(byYearConds.length > 0 ? and(...byYearConds) : undefined)
     .groupBy(invoicesTable.year)
     .orderBy(desc(invoicesTable.year));
 

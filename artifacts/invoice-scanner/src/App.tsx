@@ -36,6 +36,11 @@ const queryClient = new QueryClient({
   },
 });
 
+function ProjectDashboard() {
+  const params = useParams<{ id: string }>();
+  return <Dashboard projectId={Number(params.id)} />;
+}
+
 function Router() {
   return (
     <Layout>
@@ -44,7 +49,7 @@ function Router() {
         <Route path="/projects/:id" component={ProjectDetail} />
         <Route path="/projects/:id/invoices" component={ProjectInvoices} />
         <Route path="/projects/:id/report" component={ProjectReport} />
-        <Route path="/dashboard" component={Dashboard} />
+        <Route path="/projects/:id/dashboard" component={ProjectDashboard} />
         <Route path="/invoices" component={Invoices} />
         <Route path="/invoices/:id" component={InvoiceDetail} />
         <Route path="/analyze/:jobId" component={Analyze} />
