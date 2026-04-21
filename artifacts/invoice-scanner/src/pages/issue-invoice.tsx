@@ -260,7 +260,7 @@ function InvoiceDocument({ v, logo, stamp, signature, totals, lang, docType }: {
           )}
           {stamp && (
             <div style={{ textAlign: "center" }}>
-              <img src={stamp} alt="stamp" style={{ height: "90px", maxWidth: "90px", objectFit: "contain", display: "block", margin: "0 auto 4px" }} crossOrigin="anonymous" />
+              <img src={stamp} alt="stamp" style={{ height: "150px", maxWidth: "150px", objectFit: "contain", display: "block", margin: "0 auto 4px" }} crossOrigin="anonymous" />
               <div style={{ fontSize: "10px", color: "#94a3b8" }}>{lang === "en" ? "Official Stamp" : lang === "ar" ? "الختم الرسمي" : "الختم / Stamp"}</div>
             </div>
           )}
