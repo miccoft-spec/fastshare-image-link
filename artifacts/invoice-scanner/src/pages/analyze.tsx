@@ -596,19 +596,19 @@ export default function Analyze() {
 
                 return (
                   <div className="space-y-3 pt-2" dir="rtl">
-                    <p className="text-sm font-semibold text-foreground">احفظ الفاتورة — يمكنك تحديد النوع بعد الحفظ:</p>
+                    <p className="text-base font-bold text-foreground">اختر تصنيف الفاتورة قبل الحفظ:</p>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      {/* Expenses */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {/* Purchases */}
                       <button
                         type="button"
                         disabled={isSaving}
                         data-testid="button-save-expenses"
                         onClick={() => saveWith("expenses")}
-                        className="flex items-center justify-center gap-3 p-4 rounded-xl border-2 border-red-300 bg-red-50 hover:bg-red-100 hover:border-red-500 text-red-700 font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="flex items-center justify-center gap-3 p-5 rounded-xl border-2 border-orange-300 bg-orange-50 hover:bg-orange-100 hover:border-orange-500 text-orange-700 font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {isSaving && cat === "expenses" ? <Loader2 className="h-5 w-5 animate-spin" /> : <TrendingDown className="h-5 w-5" />}
-                        <span className="text-base">حفظ كمصاريف</span>
+                        <span className="text-lg">📦 حفظ كمشتريات</span>
                       </button>
 
                       {/* Sales */}
@@ -617,28 +617,12 @@ export default function Analyze() {
                         disabled={isSaving}
                         data-testid="button-save-sales"
                         onClick={() => saveWith("sales")}
-                        className="flex items-center justify-center gap-3 p-4 rounded-xl border-2 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 hover:border-emerald-500 text-emerald-700 font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="flex items-center justify-center gap-3 p-5 rounded-xl border-2 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 hover:border-emerald-500 text-emerald-700 font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {isSaving && cat === "sales" ? <Loader2 className="h-5 w-5 animate-spin" /> : <TrendingUp className="h-5 w-5" />}
-                        <span className="text-base">حفظ كمبيعات</span>
-                      </button>
-
-                      {/* No category */}
-                      <button
-                        type="button"
-                        disabled={isSaving}
-                        data-testid="button-save-confirm"
-                        onClick={() => saveWith(null)}
-                        className="flex items-center justify-center gap-3 p-4 rounded-xl border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-400 text-slate-600 font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {isSaving && !cat ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-                        <span className="text-base">حفظ بدون تصنيف</span>
+                        <span className="text-lg">📈 حفظ كمبيعات</span>
                       </button>
                     </div>
-
-                    <p className="text-xs text-muted-foreground text-right">
-                      💡 بعد الحفظ يمكنك تحديد النوع (بترول، مشتريات، صيانة...) من صفحة الفاتورة
-                    </p>
 
                     {/* Cancel */}
                     <div className="flex justify-start pt-1">

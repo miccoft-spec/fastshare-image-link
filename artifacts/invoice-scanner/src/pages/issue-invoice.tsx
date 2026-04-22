@@ -670,7 +670,7 @@ export default function IssueInvoice() {
                 onClick={() => setSaveCategory("expenses")}
                 className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition ${saveCategory === "expenses" ? "bg-orange-500 text-white shadow" : "text-muted-foreground hover:bg-muted"}`}
               >
-                📉 مصاريف
+                📦 مشتريات
               </button>
               <Button
                 className={`gap-2 mr-1 text-white ${saveCategory === "sales" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-orange-500 hover:bg-orange-600"}`}
