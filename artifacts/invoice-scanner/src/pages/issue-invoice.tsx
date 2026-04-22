@@ -321,6 +321,7 @@ export default function IssueInvoice() {
   const [logo, setLogo] = useState<string | null>(null);
   const [stamp, setStamp] = useState<string | null>(null);
   const [signature, setSignature] = useState<string | null>(null);
+  const [saveCategory, setSaveCategory] = useState<"sales" | "expenses">("sales");
   const [exporting, setExporting] = useState<"pdf" | "image" | "word" | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedInvoiceId, setSavedInvoiceId] = useState<number | null>(null);
@@ -396,7 +397,7 @@ export default function IssueInvoice() {
           currency: v.currency || "AED",
           type: "itemized" as const,
           year,
-          category: null,
+          category: saveCategory,
           subcategory: null,
           confidenceScore: 100,
           items: (v.items || []).map((item) => {
@@ -653,18 +654,34 @@ export default function IssueInvoice() {
             <p className="text-sm text-muted-foreground">أنشئ فاتورة احترافية وصدّرها بالصيغة التي تريد</p>
           </div>
         </div>
-        <div className="flex gap-2 flex-wrap">
-          {/* Save to DB */}
+        <div className="flex gap-2 flex-wrap items-center">
+          {/* Category toggle + Save to DB */}
           {projectId && (
-            <Button
-              className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
-              onClick={handleSaveToDB}
-              disabled={isLoading}
-              data-testid="button-save-to-db"
-            >
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              حفظ في الشركة
-            </Button>
+            <div className="flex items-center gap-1 rounded-xl border bg-muted/40 p-1">
+              <button
+                type="button"
+                onClick={() => setSaveCategory("sales")}
+                className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition ${saveCategory === "sales" ? "bg-emerald-600 text-white shadow" : "text-muted-foreground hover:bg-muted"}`}
+              >
+                📈 مبيعات
+              </button>
+              <button
+                type="button"
+                onClick={() => setSaveCategory("expenses")}
+                className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition ${saveCategory === "expenses" ? "bg-orange-500 text-white shadow" : "text-muted-foreground hover:bg-muted"}`}
+              >
+                📉 مصاريف
+              </button>
+              <Button
+                className={`gap-2 mr-1 text-white ${saveCategory === "sales" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-orange-500 hover:bg-orange-600"}`}
+                onClick={handleSaveToDB}
+                disabled={isLoading}
+                data-testid="button-save-to-db"
+              >
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                حفظ في الشركة
+              </Button>
+            </div>
           )}
           <Button variant="outline" className="gap-2 border-red-200 text-red-700 hover:bg-red-50" onClick={exportPDF} disabled={isLoading}>
             {exporting === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />} PDF
