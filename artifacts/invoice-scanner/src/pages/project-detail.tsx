@@ -39,6 +39,7 @@ export default function ProjectDetail() {
   const [batchOpen, setBatchOpen]   = useState(false);
   const [batchRunning, setBatchRunning] = useState(false);
   const [batchDone, setBatchDone]   = useState(false);
+  const [batchCategory, setBatchCategory] = useState<"sales" | "expenses" | null>(null);
 
   const { data: project, isLoading: projectLoading } = useGetProject(
     projectId,
@@ -128,7 +129,7 @@ export default function ProjectDetail() {
         // Mark as saving
         setBatchItems((prev) => prev.map((it, idx) => idx === i ? { ...it, status: "saving" } : it));
 
-        // Step 2: Auto-save to DB
+        // Step 2: Save to DB with user-chosen category
         const year = analyzed.year ?? new Date().getFullYear();
         const saved = await new Promise<{ internalNumber: string }>((resolve, reject) => {
           createMutation.mutate(
@@ -144,7 +145,7 @@ export default function ProjectDetail() {
                 currency: analyzed.currency || "AED",
                 type: analyzed.type || "shop",
                 year,
-                category: analyzed.category ?? "expenses",
+                category: batchCategory,
                 subcategory: analyzed.subcategory ?? null,
                 confidenceScore: analyzed.confidenceScore ?? null,
                 items: (analyzed.items ?? []).map((it) => ({
@@ -178,7 +179,7 @@ export default function ProjectDetail() {
     qc.invalidateQueries({ queryKey: getGetProjectQueryKey(projectId) });
     setBatchRunning(false);
     setBatchDone(true);
-  }, [batchItems, analyzeMutation, createMutation, projectId, qc]);
+  }, [batchItems, batchCategory, analyzeMutation, createMutation, projectId, qc]);
 
   const handleDragOver   = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); }, []);
   const handleDragLeave  = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(false); }, []);
@@ -372,7 +373,7 @@ export default function ProjectDetail() {
                         <Layers className="h-3 w-3" />صورة واحدة: مراجعة يدوية
                       </Badge>
                       <Badge variant="outline" className="text-xs gap-1 bg-primary/5 border-primary/30 text-primary">
-                        <Images className="h-3 w-3" />صور متعددة: حفظ تلقائي
+                        <Images className="h-3 w-3" />صور متعددة: تصنيف يدوي
                       </Badge>
                     </div>
                     <p className="text-xs text-slate-500">PNG • JPG • WebP (حتى 10 صور)</p>
@@ -448,7 +449,7 @@ export default function ProjectDetail() {
       </div>
 
       {/* ── Batch Upload Dialog ──────────────────────────────────────────── */}
-      <Dialog open={batchOpen} onOpenChange={(o) => { if (!o && !batchRunning) { setBatchOpen(false); setBatchItems([]); } }}>
+      <Dialog open={batchOpen} onOpenChange={(o) => { if (!o && !batchRunning) { setBatchOpen(false); setBatchItems([]); setBatchCategory(null); setBatchDone(false); } }}>
         <DialogContent className="sm:max-w-lg" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -456,9 +457,40 @@ export default function ProjectDetail() {
               رفع {batchItems.length} فاتورة دفعة واحدة
             </DialogTitle>
             <DialogDescription>
-              سيتم تحليل كل صورة بالذكاء الاصطناعي وحفظها تلقائياً في قائمة فواتير الشركة
+              سيتم تحليل كل صورة بالذكاء الاصطناعي — اختر التصنيف قبل البدء
             </DialogDescription>
           </DialogHeader>
+
+          {/* Category Selection — shown before starting */}
+          {!batchRunning && !batchDone && (
+            <div className="space-y-2">
+              <p className="text-sm font-bold text-foreground">اختر تصنيف الفواتير:</p>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setBatchCategory("sales")}
+                  className={`flex items-center justify-center gap-2 p-3 rounded-xl border-2 font-bold transition-all text-sm ${
+                    batchCategory === "sales"
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-700 shadow-sm"
+                      : "border-slate-200 bg-slate-50 text-slate-500 hover:border-emerald-300 hover:bg-emerald-50/50"
+                  }`}
+                >
+                  📈 مبيعات
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBatchCategory("expenses")}
+                  className={`flex items-center justify-center gap-2 p-3 rounded-xl border-2 font-bold transition-all text-sm ${
+                    batchCategory === "expenses"
+                      ? "border-orange-500 bg-orange-50 text-orange-700 shadow-sm"
+                      : "border-slate-200 bg-slate-50 text-slate-500 hover:border-orange-300 hover:bg-orange-50/50"
+                  }`}
+                >
+                  📦 مشتريات
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-2 max-h-72 overflow-y-auto pl-1">
             {batchItems.map((item, idx) => (
@@ -526,10 +558,17 @@ export default function ProjectDetail() {
           <div className="flex gap-2 justify-end">
             {!batchRunning && !batchDone && (
               <>
-                <Button variant="outline" onClick={() => { setBatchOpen(false); setBatchItems([]); }}>إلغاء</Button>
-                <Button onClick={startBatch} className="gap-1.5">
+                <Button variant="outline" onClick={() => { setBatchOpen(false); setBatchItems([]); setBatchCategory(null); }}>إلغاء</Button>
+                <Button
+                  onClick={startBatch}
+                  disabled={!batchCategory}
+                  className="gap-1.5"
+                  title={!batchCategory ? "اختر التصنيف أولاً" : ""}
+                >
                   <Images className="h-4 w-4" />
-                  ابدأ المعالجة ({batchItems.length} صور)
+                  {batchCategory
+                    ? `ابدأ — ${batchCategory === "sales" ? "مبيعات" : "مشتريات"} (${batchItems.length} صور)`
+                    : "اختر التصنيف أولاً"}
                 </Button>
               </>
             )}
