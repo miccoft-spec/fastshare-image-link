@@ -39,12 +39,19 @@ export default function Projects() {
   const [newPassword, setNewPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  /* ── Password prompt state ── */
+  /* ── Password prompt state (open project) ── */
   const [promptProject, setPromptProject] = useState<{ id: number; name: string } | null>(null);
   const [promptInput, setPromptInput] = useState("");
   const [promptError, setPromptError] = useState("");
   const [promptLoading, setPromptLoading] = useState(false);
   const [showPromptPassword, setShowPromptPassword] = useState(false);
+
+  /* ── Delete with password state ── */
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string; hasPassword: boolean } | null>(null);
+  const [deletePasswordInput, setDeletePasswordInput] = useState("");
+  const [deletePasswordError, setDeletePasswordError] = useState("");
+  const [deletePasswordLoading, setDeletePasswordLoading] = useState(false);
+  const [showDeletePasswordField, setShowDeletePasswordField] = useState(false);
 
   const { data, isLoading } = useListProjects(
     { query: { queryKey: getListProjectsQueryKey() } }
@@ -101,6 +108,46 @@ export default function Projects() {
         },
       }
     );
+  };
+
+  /* ── Delete with password ── */
+  const openDeleteDialog = (p: { id: number; name: string; hasPassword?: boolean }) => {
+    setDeleteTarget({ id: p.id, name: p.name, hasPassword: !!p.hasPassword });
+    setDeletePasswordInput("");
+    setDeletePasswordError("");
+    setShowDeletePasswordField(false);
+  };
+
+  const handleDeleteWithPassword = async () => {
+    if (!deleteTarget) return;
+    if (deleteTarget.hasPassword) {
+      if (!deletePasswordInput.trim()) {
+        setDeletePasswordError("يرجى إدخال كلمة المرور");
+        return;
+      }
+      setDeletePasswordLoading(true);
+      setDeletePasswordError("");
+      try {
+        const res = await fetch(`${API_BASE}/api/projects/${deleteTarget.id}/verify-password`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: deletePasswordInput }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          setDeletePasswordError("كلمة المرور غير صحيحة");
+          setDeletePasswordLoading(false);
+          return;
+        }
+      } catch {
+        setDeletePasswordError("حدث خطأ، حاول مجدداً");
+        setDeletePasswordLoading(false);
+        return;
+      }
+      setDeletePasswordLoading(false);
+    }
+    handleDelete(deleteTarget.id, deleteTarget.name);
+    setDeleteTarget(null);
   };
 
   /* ── Navigate to project (with password check if needed) ── */
@@ -202,32 +249,14 @@ export default function Projects() {
                           </Button>
                         }
                       />
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button
-                          variant="ghost" size="icon"
-                          className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                          data-testid={`button-delete-project-${p.id}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent onClick={(e) => e.stopPropagation()}>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>حذف الشركة</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            هل تريد حذف "{p.name}"؟ ستبقى الفواتير المرتبطة بها ولن تُحذف.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>إلغاء</AlertDialogCancel>
-                          <AlertDialogAction
-                            className="bg-destructive hover:bg-destructive/90"
-                            onClick={() => handleDelete(p.id, p.name)}
-                          >حذف</AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
+                    <Button
+                      variant="ghost" size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                      data-testid={`button-delete-project-${p.id}`}
+                      onClick={(e) => { e.stopPropagation(); openDeleteDialog(p); }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
                     </div>
                   </div>
                 </CardHeader>
@@ -470,6 +499,61 @@ export default function Projects() {
             <Button onClick={handleVerifyPassword} disabled={!promptInput || promptLoading}>
               {promptLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               دخول
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Delete Company Dialog (with password if protected) ── */}
+      <Dialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}>
+        <DialogContent className="sm:max-w-sm" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="h-5 w-5" />
+              حذف الشركة
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <p className="text-sm text-muted-foreground">
+              هل تريد حذف شركة <strong>"{deleteTarget?.name}"</strong>؟ ستبقى الفواتير المرتبطة بها ولن تُحذف.
+            </p>
+            {deleteTarget?.hasPassword && (
+              <div className="space-y-2 pt-1">
+                <p className="text-sm font-medium flex items-center gap-1.5">
+                  <Lock className="h-3.5 w-3.5 text-amber-500" />
+                  هذه الشركة محمية — أدخل كلمة المرور لتأكيد الحذف
+                </p>
+                <div className="relative">
+                  <Input
+                    type={showDeletePasswordField ? "text" : "password"}
+                    value={deletePasswordInput}
+                    onChange={(e) => { setDeletePasswordInput(e.target.value); setDeletePasswordError(""); }}
+                    placeholder="كلمة المرور"
+                    className={`pl-10 ${deletePasswordError ? "border-destructive" : ""}`}
+                    onKeyDown={(e) => e.key === "Enter" && handleDeleteWithPassword()}
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowDeletePasswordField(!showDeletePasswordField)}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showDeletePasswordField ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                {deletePasswordError && <p className="text-xs text-destructive">{deletePasswordError}</p>}
+              </div>
+            )}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>إلغاء</Button>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteWithPassword}
+              disabled={deletePasswordLoading || (!!deleteTarget?.hasPassword && !deletePasswordInput)}
+            >
+              {deletePasswordLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              حذف الشركة
             </Button>
           </DialogFooter>
         </DialogContent>
