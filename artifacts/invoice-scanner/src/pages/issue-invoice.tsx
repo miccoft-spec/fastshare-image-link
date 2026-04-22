@@ -974,61 +974,54 @@ export default function IssueInvoice() {
                 <CardTitle className="text-sm font-semibold">بيانات العميل / المورد — Client / Supplier</CardTitle>
               </CardHeader>
               <CardContent>
-                {/* Quick-fill from registered companies */}
-                {clientProjectOptions.length > 0 && (
-                  <div className="mb-4 p-3 bg-primary/5 border border-primary/15 rounded-lg space-y-2">
-                    <p className="text-xs font-medium text-primary flex items-center gap-1.5">
-                      <Building2 className="h-3.5 w-3.5" />
-                      اختر من الشركات المسجلة لديك
-                    </p>
-                    <div className="flex gap-2 flex-wrap">
+                {/* Quick-fill from registered companies — dropdown */}
+                <div className="mb-4 space-y-1.5">
+                  <Label className="text-xs text-muted-foreground flex items-center gap-1.5">
+                    <Building2 className="h-3.5 w-3.5" />
+                    اختر من الشركات
+                  </Label>
+                  <Select
+                    value={selectedClientProjectId ? String(selectedClientProjectId) : "__none__"}
+                    onValueChange={(val) => {
+                      if (val === "__none__") {
+                        setSelectedClientProjectId(null);
+                        form.setValue("clientName", "");
+                        form.setValue("clientNameEn", "");
+                        form.setValue("clientTrn", "");
+                        form.setValue("clientPhone", "");
+                        form.setValue("clientAddress", "");
+                        form.setValue("clientAddressEn", "");
+                        return;
+                      }
+                      const cp = clientProjectOptions.find((p) => String(p.id) === val);
+                      if (!cp) return;
+                      setSelectedClientProjectId(cp.id);
+                      form.setValue("clientName", cp.name);
+                      form.setValue("clientNameEn", cp.businessType || "");
+                      form.setValue("clientTrn", cp.trn || "");
+                      form.setValue("clientPhone", cp.phone || "");
+                      form.setValue("clientAddress", cp.address || "");
+                      form.setValue("clientAddressEn", "");
+                    }}
+                  >
+                    <SelectTrigger className="h-9 text-sm">
+                      <SelectValue placeholder="اختر شركة لملء البيانات تلقائياً..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">— بدون اختيار —</SelectItem>
                       {clientProjectOptions.map((cp) => (
-                        <button
-                          key={cp.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedClientProjectId(cp.id);
-                            form.setValue("clientName", cp.name);
-                            form.setValue("clientNameEn", cp.businessType || "");
-                            form.setValue("clientTrn", cp.trn || "");
-                            form.setValue("clientPhone", cp.phone || "");
-                            form.setValue("clientAddress", cp.address || "");
-                            form.setValue("clientAddressEn", "");
-                          }}
-                          className={`text-xs px-3 py-1.5 rounded-full border transition-all ${
-                            selectedClientProjectId === cp.id
-                              ? "bg-primary text-primary-foreground border-primary font-medium"
-                              : "bg-background border-border hover:border-primary/50 hover:bg-primary/5"
-                          }`}
-                        >
-                          {cp.name}
-                        </button>
+                        <SelectItem key={cp.id} value={String(cp.id)}>
+                          {cp.name}{cp.trn ? ` — ${cp.trn}` : ""}
+                        </SelectItem>
                       ))}
-                      {selectedClientProjectId && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedClientProjectId(null);
-                            form.setValue("clientName", "");
-                            form.setValue("clientNameEn", "");
-                            form.setValue("clientTrn", "");
-                            form.setValue("clientPhone", "");
-                            form.setValue("clientAddress", "");
-                            form.setValue("clientAddressEn", "");
-                          }}
-                          className="text-xs px-3 py-1.5 rounded-full border border-destructive/30 text-destructive hover:bg-destructive/5 transition-all"
-                        >
-                          ✕ مسح
-                        </button>
-                      )}
-                    </div>
-                    {selectedClientProjectId && saveCategory === "sales" && (
-                      <p className="text-[11px] text-emerald-600 font-medium flex items-center gap-1">
-                        <span>✓</span> سيتم تسجيل هذه الفاتورة تلقائياً كمصروف عند هذا العميل
-                      </p>
-                    )}
-                  </div>
-                )}
+                    </SelectContent>
+                  </Select>
+                  {selectedClientProjectId && saveCategory === "sales" && (
+                    <p className="text-[11px] text-emerald-600 font-medium flex items-center gap-1 pt-0.5">
+                      <span>✓</span> سيتم تسجيلها تلقائياً كمصروف عند هذا العميل
+                    </p>
+                  )}
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <FormField control={form.control} name="clientName" render={({ field }) => (
                     <FormItem>
