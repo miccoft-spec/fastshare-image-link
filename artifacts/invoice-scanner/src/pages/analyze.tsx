@@ -78,6 +78,7 @@ export default function Analyze() {
 
   const [analyzedData, setAnalyzedData] = useState<AnalyzedInvoice | null>(null);
   const [currentProjectId] = useState(() => invoiceStore.getCurrentProjectId());
+  const [expensesSubcategory, setExpensesSubcategory] = useState<string>("");
 
   const createMutation = useCreateInvoice();
 
@@ -588,15 +589,41 @@ export default function Analyze() {
               {(() => {
                 const saveWith = (category: "expenses" | "sales" | null) => {
                   form.setValue("category", category);
-                  form.setValue("subcategory", null);
+                  form.setValue("subcategory", (category === "expenses" && expensesSubcategory) ? expensesSubcategory as any : null);
                   form.handleSubmit(onSubmit)();
                 };
                 const isSaving = createMutation.isPending;
                 const cat = form.watch("category");
 
+                const EXPENSE_SUBS = [
+                  { value: "rent",           label: "🏢 إيجار" },
+                  { value: "salaries",       label: "👥 رواتب" },
+                  { value: "shop_expenses",  label: "🏪 مصاريف متجر" },
+                  { value: "item",           label: "📦 بضاعة" },
+                  { value: "fuel",           label: "⛽ وقود" },
+                  { value: "purchases",      label: "🛒 مشتريات عامة" },
+                  { value: "maintenance",    label: "🔧 صيانة" },
+                  { value: "other_expenses", label: "📋 مصاريف أخرى" },
+                ];
+
                 return (
                   <div className="space-y-3 pt-2" dir="rtl">
                     <p className="text-base font-bold text-foreground">اختر تصنيف الفاتورة قبل الحفظ:</p>
+
+                    {/* Subcategory dropdown — shown for expenses */}
+                    <div className="rounded-xl border-2 border-orange-200 bg-orange-50/60 p-3 space-y-2">
+                      <p className="text-xs font-semibold text-orange-700 mb-1">📦 التصنيف الفرعي للمشتريات (اختياري):</p>
+                      <Select value={expensesSubcategory} onValueChange={setExpensesSubcategory}>
+                        <SelectTrigger className="bg-white border-orange-200 text-orange-800 focus:ring-orange-400 h-9 text-sm" dir="rtl">
+                          <SelectValue placeholder="اختر التصنيف الفرعي..." />
+                        </SelectTrigger>
+                        <SelectContent dir="rtl">
+                          {EXPENSE_SUBS.map((s) => (
+                            <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {/* Purchases */}

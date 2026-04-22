@@ -322,6 +322,7 @@ export default function IssueInvoice() {
   const [stamp, setStamp] = useState<string | null>(null);
   const [signature, setSignature] = useState<string | null>(null);
   const [saveCategory, setSaveCategory] = useState<"sales" | "expenses">("sales");
+  const [expensesSubcategory, setExpensesSubcategory] = useState<string>("");
   const [exporting, setExporting] = useState<"pdf" | "image" | "word" | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedInvoiceId, setSavedInvoiceId] = useState<number | null>(null);
@@ -398,7 +399,7 @@ export default function IssueInvoice() {
           type: "itemized" as const,
           year,
           category: saveCategory,
-          subcategory: null,
+          subcategory: (saveCategory === "expenses" && expensesSubcategory) ? expensesSubcategory as any : null,
           confidenceScore: 100,
           items: (v.items || []).map((item) => {
             const { vat: itemVat } = calcItem(item as { quantity: number; unitPrice: number; vatRate: number });
@@ -657,30 +658,54 @@ export default function IssueInvoice() {
         <div className="flex gap-2 flex-wrap items-center">
           {/* Category toggle + Save to DB */}
           {projectId && (
-            <div className="flex items-center gap-1 rounded-xl border bg-muted/40 p-1">
-              <button
-                type="button"
-                onClick={() => setSaveCategory("sales")}
-                className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition ${saveCategory === "sales" ? "bg-emerald-600 text-white shadow" : "text-muted-foreground hover:bg-muted"}`}
-              >
-                📈 مبيعات
-              </button>
-              <button
-                type="button"
-                onClick={() => setSaveCategory("expenses")}
-                className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition ${saveCategory === "expenses" ? "bg-orange-500 text-white shadow" : "text-muted-foreground hover:bg-muted"}`}
-              >
-                📦 مشتريات
-              </button>
-              <Button
-                className={`gap-2 mr-1 text-white ${saveCategory === "sales" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-orange-500 hover:bg-orange-600"}`}
-                onClick={handleSaveToDB}
-                disabled={isLoading}
-                data-testid="button-save-to-db"
-              >
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                حفظ في الشركة
-              </Button>
+            <div className="flex flex-col gap-2" dir="rtl">
+              <div className="flex items-center gap-1 rounded-xl border bg-muted/40 p-1">
+                <button
+                  type="button"
+                  onClick={() => setSaveCategory("sales")}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition ${saveCategory === "sales" ? "bg-emerald-600 text-white shadow" : "text-muted-foreground hover:bg-muted"}`}
+                >
+                  📈 مبيعات
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSaveCategory("expenses")}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition ${saveCategory === "expenses" ? "bg-orange-500 text-white shadow" : "text-muted-foreground hover:bg-muted"}`}
+                >
+                  📦 مشتريات
+                </button>
+                <Button
+                  className={`gap-2 mr-1 text-white ${saveCategory === "sales" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-orange-500 hover:bg-orange-600"}`}
+                  onClick={handleSaveToDB}
+                  disabled={isLoading}
+                  data-testid="button-save-to-db"
+                >
+                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  حفظ في الشركة
+                </Button>
+              </div>
+              {/* Subcategory dropdown — only for expenses */}
+              {saveCategory === "expenses" && (
+                <Select value={expensesSubcategory} onValueChange={setExpensesSubcategory}>
+                  <SelectTrigger className="h-8 text-xs border-orange-200 bg-orange-50 text-orange-800 focus:ring-orange-400" dir="rtl">
+                    <SelectValue placeholder="التصنيف الفرعي للمشتريات (اختياري)..." />
+                  </SelectTrigger>
+                  <SelectContent dir="rtl">
+                    {[
+                      { value: "rent",           label: "🏢 إيجار" },
+                      { value: "salaries",       label: "👥 رواتب" },
+                      { value: "shop_expenses",  label: "🏪 مصاريف متجر" },
+                      { value: "item",           label: "📦 بضاعة" },
+                      { value: "fuel",           label: "⛽ وقود" },
+                      { value: "purchases",      label: "🛒 مشتريات عامة" },
+                      { value: "maintenance",    label: "🔧 صيانة" },
+                      { value: "other_expenses", label: "📋 مصاريف أخرى" },
+                    ].map((s) => (
+                      <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
           )}
           <Button variant="outline" className="gap-2 border-red-200 text-red-700 hover:bg-red-50" onClick={exportPDF} disabled={isLoading}>

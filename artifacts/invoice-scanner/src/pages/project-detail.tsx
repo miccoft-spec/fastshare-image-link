@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   UploadCloud, Loader2, File, AlertCircle, ChevronLeft, ChevronRight,
   Receipt, TrendingUp, ShoppingBag, List, ArrowLeft, BarChart3, Landmark, Users, PieChart,
@@ -40,6 +41,7 @@ export default function ProjectDetail() {
   const [batchRunning, setBatchRunning] = useState(false);
   const [batchDone, setBatchDone]   = useState(false);
   const [batchCategory, setBatchCategory] = useState<"sales" | "expenses" | null>(null);
+  const [batchSubcategory, setBatchSubcategory] = useState<string>("");
 
   const { data: project, isLoading: projectLoading } = useGetProject(
     projectId,
@@ -146,7 +148,7 @@ export default function ProjectDetail() {
                 type: analyzed.type || "shop",
                 year,
                 category: batchCategory,
-                subcategory: analyzed.subcategory ?? null,
+                subcategory: (batchCategory === "expenses" && batchSubcategory) ? batchSubcategory as any : null,
                 confidenceScore: analyzed.confidenceScore ?? null,
                 items: (analyzed.items ?? []).map((it) => ({
                   itemName: it.itemName,
@@ -179,7 +181,7 @@ export default function ProjectDetail() {
     qc.invalidateQueries({ queryKey: getGetProjectQueryKey(projectId) });
     setBatchRunning(false);
     setBatchDone(true);
-  }, [batchItems, batchCategory, analyzeMutation, createMutation, projectId, qc]);
+  }, [batchItems, batchCategory, batchSubcategory, analyzeMutation, createMutation, projectId, qc]);
 
   const handleDragOver   = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); }, []);
   const handleDragLeave  = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(false); }, []);
@@ -449,7 +451,7 @@ export default function ProjectDetail() {
       </div>
 
       {/* ── Batch Upload Dialog ──────────────────────────────────────────── */}
-      <Dialog open={batchOpen} onOpenChange={(o) => { if (!o && !batchRunning) { setBatchOpen(false); setBatchItems([]); setBatchCategory(null); setBatchDone(false); } }}>
+      <Dialog open={batchOpen} onOpenChange={(o) => { if (!o && !batchRunning) { setBatchOpen(false); setBatchItems([]); setBatchCategory(null); setBatchSubcategory(""); setBatchDone(false); } }}>
         <DialogContent className="sm:max-w-lg" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -489,6 +491,28 @@ export default function ProjectDetail() {
                   📦 مشتريات
                 </button>
               </div>
+              {/* Subcategory — shown when expenses selected */}
+              {batchCategory === "expenses" && (
+                <Select value={batchSubcategory} onValueChange={setBatchSubcategory}>
+                  <SelectTrigger className="border-orange-200 bg-orange-50/60 text-orange-800 focus:ring-orange-400 text-sm" dir="rtl">
+                    <SelectValue placeholder="التصنيف الفرعي للمشتريات (اختياري)..." />
+                  </SelectTrigger>
+                  <SelectContent dir="rtl">
+                    {[
+                      { value: "rent",           label: "🏢 إيجار" },
+                      { value: "salaries",       label: "👥 رواتب" },
+                      { value: "shop_expenses",  label: "🏪 مصاريف متجر" },
+                      { value: "item",           label: "📦 بضاعة" },
+                      { value: "fuel",           label: "⛽ وقود" },
+                      { value: "purchases",      label: "🛒 مشتريات عامة" },
+                      { value: "maintenance",    label: "🔧 صيانة" },
+                      { value: "other_expenses", label: "📋 مصاريف أخرى" },
+                    ].map((s) => (
+                      <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
           )}
 
@@ -558,7 +582,7 @@ export default function ProjectDetail() {
           <div className="flex gap-2 justify-end">
             {!batchRunning && !batchDone && (
               <>
-                <Button variant="outline" onClick={() => { setBatchOpen(false); setBatchItems([]); setBatchCategory(null); }}>إلغاء</Button>
+                <Button variant="outline" onClick={() => { setBatchOpen(false); setBatchItems([]); setBatchCategory(null); setBatchSubcategory(""); }}>إلغاء</Button>
                 <Button
                   onClick={startBatch}
                   disabled={!batchCategory}
