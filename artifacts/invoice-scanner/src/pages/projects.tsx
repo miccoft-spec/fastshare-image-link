@@ -515,7 +515,7 @@ export default function Projects() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <p className="text-sm text-muted-foreground">
-              هل تريد حذف شركة <strong>"{deleteTarget?.name}"</strong>؟ ستبقى الفواتير المرتبطة بها ولن تُحذف.
+              إذا ضغط على تأكيد ستفقد كل البيانات المحفوظة لشركة <strong>"{deleteTarget?.name}"</strong>. هل أنت متأكد من الحذف؟
             </p>
             {deleteTarget?.hasPassword && (
               <div className="space-y-2 pt-1">
