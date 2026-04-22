@@ -35,6 +35,9 @@ function formatProject(project: typeof projectsTable.$inferSelect, stats: { invo
     address: project.address ?? null,
     email: project.email ?? null,
     hasPassword: !!project.passwordHash,
+    logoUrl: project.logoUrl ?? null,
+    stampUrl: project.stampUrl ?? null,
+    signatureUrl: project.signatureUrl ?? null,
     createdAt: project.createdAt.toISOString(),
     invoiceCount: stats.invoiceCount,
     totalAmount: stats.totalAmount,
@@ -120,7 +123,7 @@ router.put("/:id", async (req: Request, res: Response): Promise<void> => {
   const id = Number(req.params.id);
   if (!id || isNaN(id)) { res.status(400).json({ error: "Invalid project ID" }); return; }
 
-  const { name, description, color, businessType, trn, address, email, password } = req.body ?? {};
+  const { name, description, color, businessType, trn, address, email, password, logoUrl, stampUrl, signatureUrl } = req.body ?? {};
   const updateValues: Record<string, unknown> = {};
   if (name !== undefined) updateValues.name = String(name).trim();
   if (description !== undefined) updateValues.description = description ? String(description).trim() : null;
@@ -129,6 +132,9 @@ router.put("/:id", async (req: Request, res: Response): Promise<void> => {
   if (trn !== undefined) updateValues.trn = trn ? String(trn).trim() : null;
   if (address !== undefined) updateValues.address = address ? String(address).trim() : null;
   if (email !== undefined) updateValues.email = email ? String(email).trim() : null;
+  if (logoUrl !== undefined) updateValues.logoUrl = logoUrl || null;
+  if (stampUrl !== undefined) updateValues.stampUrl = stampUrl || null;
+  if (signatureUrl !== undefined) updateValues.signatureUrl = signatureUrl || null;
   if (password !== undefined) {
     updateValues.passwordHash = password && String(password).trim() ? hashPassword(String(password).trim()) : null;
   }

@@ -12,6 +12,9 @@ export const projectsTable = pgTable("projects", {
   address: text("address"),
   email: text("email"),
   passwordHash: text("password_hash"),
+  logoUrl: text("logo_url"),
+  stampUrl: text("stamp_url"),
+  signatureUrl: text("signature_url"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

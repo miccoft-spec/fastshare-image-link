@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useUpdateProject, getListProjectsQueryKey, getGetProjectQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { Pencil, Loader2, Building2, Briefcase, Hash, MapPin, Mail, Lock, Eye, EyeOff } from "lucide-react";
+import { Pencil, Loader2, Building2, Briefcase, Hash, MapPin, Mail, Lock, Eye, EyeOff, Upload, X, ImageIcon, Stamp } from "lucide-react";
 
 const PRESET_COLORS = [
   "#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6",
@@ -24,7 +24,98 @@ type ProjectFull = {
   address?: string | null;
   email?: string | null;
   hasPassword?: boolean;
+  logoUrl?: string | null;
+  stampUrl?: string | null;
+  signatureUrl?: string | null;
 };
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function ImageUploadField({
+  label,
+  icon,
+  value,
+  onChange,
+  onClear,
+  accept = "image/png,image/jpeg,image/webp,image/svg+xml",
+  previewSize = "h-20 w-20",
+}: {
+  label: string;
+  icon: React.ReactNode;
+  value: string | null;
+  onChange: (base64: string) => void;
+  onClear: () => void;
+  accept?: string;
+  previewSize?: string;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const handleFile = async (file: File) => {
+    const base64 = await fileToBase64(file);
+    onChange(base64);
+  };
+  return (
+    <div className="space-y-2">
+      <Label className="flex items-center gap-1.5">
+        {icon}
+        {label}
+      </Label>
+      {value ? (
+        <div className="flex items-center gap-3">
+          <img
+            src={value}
+            alt={label}
+            className={`${previewSize} object-contain rounded-lg border bg-slate-50 p-1`}
+          />
+          <div className="flex flex-col gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5 h-7 text-xs"
+              onClick={() => inputRef.current?.click()}
+            >
+              <Upload className="h-3 w-3" />
+              تغيير
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5 h-7 text-xs text-destructive border-destructive/40 hover:bg-destructive/5"
+              onClick={onClear}
+            >
+              <X className="h-3 w-3" />
+              حذف
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          className="flex flex-col items-center justify-center gap-2 w-full h-20 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50 hover:bg-slate-100 hover:border-primary/40 transition-all text-slate-400 hover:text-primary text-xs"
+        >
+          <Upload className="h-5 w-5" />
+          انقر لرفع {label}
+        </button>
+      )}
+      <input
+        ref={inputRef}
+        type="file"
+        accept={accept}
+        className="hidden"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ""; }}
+      />
+    </div>
+  );
+}
 
 export function EditProjectDialog({ project, trigger }: { project: ProjectFull; trigger?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -38,6 +129,11 @@ export function EditProjectDialog({ project, trigger }: { project: ProjectFull; 
   const [password, setPassword] = useState("");
   const [clearPassword, setClearPassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  // Image state
+  const [logoUrl, setLogoUrl] = useState<string | null>(project.logoUrl ?? null);
+  const [stampUrl, setStampUrl] = useState<string | null>(project.stampUrl ?? null);
+  const [signatureUrl, setSignatureUrl] = useState<string | null>(project.signatureUrl ?? null);
 
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -54,6 +150,9 @@ export function EditProjectDialog({ project, trigger }: { project: ProjectFull; 
     setPassword("");
     setClearPassword(false);
     setShowPassword(false);
+    setLogoUrl(project.logoUrl ?? null);
+    setStampUrl(project.stampUrl ?? null);
+    setSignatureUrl(project.signatureUrl ?? null);
     setOpen(true);
   };
 
@@ -66,6 +165,9 @@ export function EditProjectDialog({ project, trigger }: { project: ProjectFull; 
       trn: trn.trim() || null,
       address: address.trim() || null,
       email: email.trim() || null,
+      logoUrl: logoUrl ?? null,
+      stampUrl: stampUrl ?? null,
+      signatureUrl: signatureUrl ?? null,
     };
 
     if (clearPassword) {
@@ -192,8 +294,48 @@ export function EditProjectDialog({ project, trigger }: { project: ProjectFull; 
               />
             </div>
 
+            {/* ── Images Section ─────────────────────────────────────────── */}
+            <div className="space-y-4 border-t pt-4">
+              <p className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                <ImageIcon className="h-4 w-4 text-primary" />
+                اللوجو والختم والتوقيع
+              </p>
+              <p className="text-xs text-muted-foreground -mt-2">
+                هذه الصور ستظهر تلقائياً في الفواتير الصادرة عن هذه الشركة
+              </p>
+
+              {/* Logo */}
+              <ImageUploadField
+                label="اللوجو"
+                icon={<ImageIcon className="h-3.5 w-3.5 text-muted-foreground" />}
+                value={logoUrl}
+                onChange={setLogoUrl}
+                onClear={() => setLogoUrl(null)}
+                previewSize="h-16 w-24"
+              />
+
+              {/* Stamp */}
+              <ImageUploadField
+                label="الختم"
+                icon={<Stamp className="h-3.5 w-3.5 text-muted-foreground" />}
+                value={stampUrl}
+                onChange={setStampUrl}
+                onClear={() => setStampUrl(null)}
+              />
+
+              {/* Signature */}
+              <ImageUploadField
+                label="التوقيع"
+                icon={<Pencil className="h-3.5 w-3.5 text-muted-foreground" />}
+                value={signatureUrl}
+                onChange={setSignatureUrl}
+                onClear={() => setSignatureUrl(null)}
+                previewSize="h-12 w-32"
+              />
+            </div>
+
             {/* Color */}
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 border-t pt-4">
               <Label>لون الشركة</Label>
               <div className="flex gap-2 flex-wrap">
                 {PRESET_COLORS.map((c) => (
