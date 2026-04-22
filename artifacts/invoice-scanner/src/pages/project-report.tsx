@@ -4,13 +4,14 @@ import { useGetProject, getGetProjectQueryKey, listInvoices } from "@workspace/a
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import {
   ArrowLeft, Download, Printer, Loader2, TrendingDown, TrendingUp,
-  Receipt, AlertCircle,
+  Receipt, AlertCircle, Calculator, FileSpreadsheet,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import * as XLSX from "xlsx";
@@ -40,6 +41,15 @@ interface YearSummary {
   totalAmount: number;
 }
 
+interface VatReport {
+  periodFrom: string;
+  periodTo: string;
+  sales:     { count: number; totalExVat: number; vatAmount: number; };
+  purchases: { count: number; totalExVat: number; vatAmount: number; };
+  netVat: number;
+  invoices: InvoiceRow[];
+}
+
 export default function ProjectReport() {
   const params = useParams<{ id: string }>();
   const projectId = Number(params.id);
@@ -52,6 +62,17 @@ export default function ProjectReport() {
   const [loading, setLoading] = useState(false);
   const [invoices, setInvoices] = useState<InvoiceRow[] | null>(null);
   const [fetched, setFetched] = useState(false);
+
+  // VAT Report state
+  const today = new Date().toISOString().slice(0, 10);
+  const quarterStart = (() => {
+    const d = new Date(); const q = Math.floor(d.getMonth() / 3);
+    return new Date(d.getFullYear(), q * 3, 1).toISOString().slice(0, 10);
+  })();
+  const [vatDateFrom, setVatDateFrom] = useState<string>(quarterStart);
+  const [vatDateTo, setVatDateTo]     = useState<string>(today);
+  const [vatLoading, setVatLoading]   = useState(false);
+  const [vatReport, setVatReport]     = useState<VatReport | null>(null);
 
   const { data: project } = useGetProject(
     projectId,
@@ -73,6 +94,87 @@ export default function ProjectReport() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const generateVatReport = async () => {
+    if (!vatDateFrom || !vatDateTo) {
+      toast({ title: "اختر الفترة", description: "حدد تاريخ البداية والنهاية", variant: "destructive" });
+      return;
+    }
+    setVatLoading(true);
+    try {
+      const res = await listInvoices({ projectId, limit: 9999, page: 1 } as Parameters<typeof listInvoices>[0]);
+      const all = (res.invoices ?? []) as InvoiceRow[];
+      const inRange = all.filter((inv) => {
+        if (!inv.date) return false;
+        return inv.date >= vatDateFrom && inv.date <= vatDateTo;
+      });
+      const salesInvs     = inRange.filter((i) => i.category === "sales");
+      const purchaseInvs  = inRange.filter((i) => i.category === "expenses");
+      const sumVat  = (arr: InvoiceRow[]) => arr.reduce((s, i) => s + i.vat, 0);
+      const sumExVat = (arr: InvoiceRow[]) => arr.reduce((s, i) => s + (i.total - i.vat), 0);
+      const outputVat = sumVat(salesInvs);
+      const inputVat  = sumVat(purchaseInvs);
+      setVatReport({
+        periodFrom: vatDateFrom,
+        periodTo:   vatDateTo,
+        sales:     { count: salesInvs.length,    totalExVat: sumExVat(salesInvs),    vatAmount: outputVat },
+        purchases: { count: purchaseInvs.length, totalExVat: sumExVat(purchaseInvs), vatAmount: inputVat  },
+        netVat:    outputVat - inputVat,
+        invoices:  inRange,
+      });
+    } catch {
+      toast({ title: "خطأ في جلب البيانات", variant: "destructive" });
+    } finally {
+      setVatLoading(false);
+    }
+  };
+
+  const exportVatExcel = () => {
+    if (!vatReport) return;
+    const wb = XLSX.utils.book_new();
+    const fmt = (n: number) => +n.toFixed(2);
+
+    // Summary sheet
+    const summaryRows = [
+      { "البند": "الفترة من",            "القيمة": vatReport.periodFrom },
+      { "البند": "الفترة إلى",           "القيمة": vatReport.periodTo  },
+      { "البند": "",                     "القيمة": "" },
+      { "البند": "▶ المبيعات",           "القيمة": "" },
+      { "البند": "عدد فواتير المبيعات",  "القيمة": vatReport.sales.count },
+      { "البند": "إجمالي المبيعات (بدون ضريبة)", "القيمة": fmt(vatReport.sales.totalExVat) },
+      { "البند": "ضريبة المخرجات (Output VAT)", "القيمة": fmt(vatReport.sales.vatAmount) },
+      { "البند": "",                     "القيمة": "" },
+      { "البند": "▶ المشتريات",          "القيمة": "" },
+      { "البند": "عدد فواتير المشتريات", "القيمة": vatReport.purchases.count },
+      { "البند": "إجمالي المشتريات (بدون ضريبة)", "القيمة": fmt(vatReport.purchases.totalExVat) },
+      { "البند": "ضريبة المدخلات (Input VAT)", "القيمة": fmt(vatReport.purchases.vatAmount) },
+      { "البند": "",                     "القيمة": "" },
+      { "البند": "صافي الضريبة المستحقة",  "القيمة": fmt(vatReport.netVat) },
+      { "البند": vatReport.netVat >= 0 ? "مستحق الدفع للهيئة" : "مبلغ مسترد", "القيمة": fmt(Math.abs(vatReport.netVat)) },
+    ];
+    const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+    wsSummary["!cols"] = [{ wch: 38 }, { wch: 22 }];
+    XLSX.utils.book_append_sheet(wb, wsSummary, "ملخص الضريبة");
+
+    // Details sheet
+    const detailRows = vatReport.invoices.map((inv) => ({
+      "رقم الفاتورة": inv.internalNumber,
+      "التاريخ": inv.date ?? "",
+      "المورد": inv.supplier,
+      "الرقم الضريبي": inv.trn ?? "",
+      "التصنيف": inv.category === "sales" ? "مبيعات" : inv.category === "expenses" ? "مشتريات" : "",
+      "ضريبة القيمة المضافة": fmt(inv.vat),
+      "الإجمالي بدون ضريبة": fmt(inv.total - inv.vat),
+      "الإجمالي الكامل": fmt(inv.total),
+      "العملة": inv.currency,
+    }));
+    const wsDetail = XLSX.utils.json_to_sheet(detailRows);
+    wsDetail["!cols"] = [{ wch: 20 }, { wch: 14 }, { wch: 30 }, { wch: 18 }, { wch: 12 }, { wch: 16 }, { wch: 20 }, { wch: 16 }, { wch: 8 }];
+    XLSX.utils.book_append_sheet(wb, wsDetail, "تفاصيل الفواتير");
+
+    XLSX.writeFile(wb, `${project?.name ?? "شركة"}_ضريبة_${vatReport.periodFrom}_${vatReport.periodTo}.xlsx`);
+    toast({ title: "تم تصدير تقرير الضريبة", description: `${vatReport.invoices.length} فاتورة` });
   };
 
   const summaryByYear = (): YearSummary[] => {
@@ -235,6 +337,186 @@ export default function ProjectReport() {
                 إنشاء التقرير
               </Button>
             </div>
+          </CardContent>
+        </Card>
+
+        {/* ── VAT Report Card ─────────────────────────────────────────────── */}
+        <Card className="no-print border-2 border-amber-200 bg-amber-50/30">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2 text-amber-800">
+              <Calculator className="h-4 w-4" />
+              تقرير ضريبة القيمة المضافة (VAT)
+            </CardTitle>
+            <CardDescription>اختر الفترة الزمنية لاحتساب الضريبة المستحقة</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* Date range inputs */}
+            <div className="flex flex-wrap gap-4 items-end">
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground">من تاريخ</p>
+                <Input
+                  type="date"
+                  value={vatDateFrom}
+                  onChange={(e) => { setVatDateFrom(e.target.value); setVatReport(null); }}
+                  className="w-44 h-9 bg-white border-amber-200 focus-visible:ring-amber-400"
+                  dir="ltr"
+                />
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground">إلى تاريخ</p>
+                <Input
+                  type="date"
+                  value={vatDateTo}
+                  onChange={(e) => { setVatDateTo(e.target.value); setVatReport(null); }}
+                  className="w-44 h-9 bg-white border-amber-200 focus-visible:ring-amber-400"
+                  dir="ltr"
+                />
+              </div>
+              <Button
+                onClick={generateVatReport}
+                disabled={vatLoading || !vatDateFrom || !vatDateTo}
+                className="h-9 bg-amber-600 hover:bg-amber-700 text-white gap-2"
+              >
+                {vatLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
+                إنشاء تقرير الضريبة
+              </Button>
+            </div>
+
+            {/* VAT Report Results */}
+            {vatReport && (
+              <div className="space-y-4 pt-2" dir="rtl">
+                <Separator />
+
+                {/* Export button row */}
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-amber-800">
+                    الفترة: {vatReport.periodFrom} — {vatReport.periodTo}
+                    <span className="mr-3 text-muted-foreground font-normal">({vatReport.invoices.length} فاتورة)</span>
+                  </p>
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50">
+                      <Printer className="h-3.5 w-3.5" />
+                      طباعة
+                    </Button>
+                    <Button size="sm" onClick={exportVatExcel} className="gap-1.5 bg-amber-600 hover:bg-amber-700 text-white">
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                      تصدير Excel
+                    </Button>
+                  </div>
+                </div>
+
+                {/* 3-column summary */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {/* Sales */}
+                  <Card className="border-emerald-200 bg-emerald-50/60">
+                    <CardContent className="pt-4 pb-4 px-4 space-y-2">
+                      <div className="flex items-center gap-1.5 mb-2">
+                        <TrendingUp className="h-4 w-4 text-emerald-600" />
+                        <p className="text-sm font-bold text-emerald-800">المبيعات</p>
+                        <Badge variant="outline" className="text-xs border-emerald-300 text-emerald-700 mr-auto">{vatReport.sales.count} فاتورة</Badge>
+                      </div>
+                      <div className="space-y-1 text-sm">
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">الإجمالي (بدون ضريبة)</span>
+                          <span className="font-mono font-medium tabular-nums">{vatReport.sales.totalExVat.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                        <div className="flex justify-between border-t border-emerald-200 pt-1">
+                          <span className="font-semibold text-emerald-700">ضريبة المخرجات</span>
+                          <span className="font-mono font-bold text-emerald-700 tabular-nums">{vatReport.sales.vatAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Purchases */}
+                  <Card className="border-orange-200 bg-orange-50/60">
+                    <CardContent className="pt-4 pb-4 px-4 space-y-2">
+                      <div className="flex items-center gap-1.5 mb-2">
+                        <TrendingDown className="h-4 w-4 text-orange-600" />
+                        <p className="text-sm font-bold text-orange-800">المشتريات</p>
+                        <Badge variant="outline" className="text-xs border-orange-300 text-orange-700 mr-auto">{vatReport.purchases.count} فاتورة</Badge>
+                      </div>
+                      <div className="space-y-1 text-sm">
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">الإجمالي (بدون ضريبة)</span>
+                          <span className="font-mono font-medium tabular-nums">{vatReport.purchases.totalExVat.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                        <div className="flex justify-between border-t border-orange-200 pt-1">
+                          <span className="font-semibold text-orange-700">ضريبة المدخلات</span>
+                          <span className="font-mono font-bold text-orange-700 tabular-nums">{vatReport.purchases.vatAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Net VAT */}
+                  <Card className={`border-2 ${vatReport.netVat >= 0 ? "border-red-300 bg-red-50/60" : "border-blue-300 bg-blue-50/60"}`}>
+                    <CardContent className="pt-4 pb-4 px-4 flex flex-col justify-center h-full">
+                      <p className="text-xs font-medium text-muted-foreground mb-1">صافي الضريبة المستحقة</p>
+                      <p className={`text-2xl font-bold tabular-nums ${vatReport.netVat >= 0 ? "text-red-700" : "text-blue-700"}`} dir="ltr">
+                        {vatReport.netVat >= 0 ? "" : "−"}{Math.abs(vatReport.netVat).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AED
+                      </p>
+                      <p className={`text-xs mt-1 font-semibold ${vatReport.netVat >= 0 ? "text-red-600" : "text-blue-600"}`}>
+                        {vatReport.netVat >= 0 ? "مستحق الدفع للهيئة الاتحادية" : "مبلغ مسترد من الهيئة"}
+                      </p>
+                      <div className="text-xs text-muted-foreground mt-2 pt-2 border-t space-y-0.5">
+                        <div className="flex justify-between">
+                          <span>ضريبة مخرجات</span>
+                          <span className="font-mono">{vatReport.sales.vatAmount.toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>ضريبة مدخلات</span>
+                          <span className="font-mono">−{vatReport.purchases.vatAmount.toFixed(2)}</span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Invoices detail table */}
+                {vatReport.invoices.length > 0 && (
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm">الفواتير المشمولة في الفترة</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      <div className="overflow-x-auto">
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="bg-muted/50">
+                              <TableHead className="font-bold text-xs">رقم الفاتورة</TableHead>
+                              <TableHead className="font-bold text-xs">التاريخ</TableHead>
+                              <TableHead className="font-bold text-xs">المورد</TableHead>
+                              <TableHead className="font-bold text-xs">التصنيف</TableHead>
+                              <TableHead className="font-bold text-xs">الضريبة</TableHead>
+                              <TableHead className="text-right font-bold text-xs">الإجمالي</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {vatReport.invoices.map((inv) => (
+                              <TableRow key={inv.id}>
+                                <TableCell className="font-mono text-xs text-primary font-medium">{inv.internalNumber}</TableCell>
+                                <TableCell className="text-muted-foreground text-xs">{inv.date || "—"}</TableCell>
+                                <TableCell dir="auto" className="font-medium text-sm">{inv.supplier}</TableCell>
+                                <TableCell>
+                                  {inv.category === "expenses" ? (
+                                    <Badge className="bg-orange-100 text-orange-700 border-orange-200 text-xs">📦 مشتريات</Badge>
+                                  ) : inv.category === "sales" ? (
+                                    <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 text-xs">📈 مبيعات</Badge>
+                                  ) : <span className="text-muted-foreground text-xs">—</span>}
+                                </TableCell>
+                                <TableCell className="tabular-nums text-sm font-medium text-amber-700">{inv.vat.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
+                                <TableCell className="text-right font-semibold tabular-nums text-sm">{inv.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {inv.currency}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
 
