@@ -103,11 +103,9 @@ function fmt(n: number) {
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function getDocTitle(docType: DocType, lang: Lang) {
+function getDocTitle(docType: DocType, lang: Lang): { ar: string; en: string } {
   const dt = DOC_TYPES.find((d) => d.value === docType) ?? DOC_TYPES[0];
-  if (lang === "en") return dt.label;
-  if (lang === "ar") return dt.labelAr;
-  return `${dt.labelAr} / ${dt.label}`;
+  return { ar: dt.labelAr, en: dt.label };
 }
 
 /* ─── Standalone Invoice HTML for export ─── */
@@ -154,24 +152,43 @@ function InvoiceDocument({ v, logo, stamp, signature, totals, lang, docType }: {
   return (
     <div dir={dir} style={{ fontFamily: "Arial, 'Segoe UI', sans-serif", color: "#1a1a1a", background: "#fff", width: "794px", minHeight: "1000px", padding: "40px", boxSizing: "border-box", fontSize: "13px" }}>
       {/* Header band */}
-      <div style={{ background: "#1e293b", color: "#fff", padding: "20px 24px", borderRadius: "10px", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "24px" }}>
-        <div>
-          {logo && <img src={logo} alt="logo" style={{ height: "150px", maxWidth: "150px", objectFit: "contain", marginBottom: "8px", display: "block" }} crossOrigin="anonymous" />}
-          <div style={{ fontWeight: "700", fontSize: "16px" }}>{companyDisplay}</div>
-          {v.companyTrn && <div style={{ fontSize: "11px", opacity: 0.7 }}>{lbl("trn", lang)}: {v.companyTrn}</div>}
-          {companyAddr && <div style={{ fontSize: "11px", opacity: 0.7 }}>{companyAddr}</div>}
-          {v.companyPhone && <div style={{ fontSize: "11px", opacity: 0.7 }}>{lbl("phone", lang)}: {v.companyPhone}</div>}
-          {v.companyEmail && <div style={{ fontSize: "11px", opacity: 0.7 }}>{v.companyEmail}</div>}
-        </div>
-        <div style={{ textAlign: lang === "ar" ? "left" : "right" }}>
-          <div style={{ fontSize: "28px", fontWeight: "900", letterSpacing: "-1px" }}>{getDocTitle(docType, lang)}</div>
-          <div style={{ fontFamily: "monospace", fontSize: "12px", opacity: 0.7, marginTop: "4px" }}>#{v.invoiceNumber || ""}</div>
-          <div style={{ fontSize: "11px", opacity: 0.7, marginTop: "6px" }}>
-            {lbl("date", lang)}: <strong style={{ color: "#fff" }}>{v.invoiceDate || ""}</strong>
+      {(() => {
+        const title = getDocTitle(docType, lang);
+        const titleAlignStyle: React.CSSProperties = lang === "ar"
+          ? { textAlign: "right", direction: "rtl" }
+          : lang === "en"
+          ? { textAlign: "left", direction: "ltr" }
+          : { textAlign: "center", direction: "rtl" };
+        return (
+          <div style={{ background: "#1e293b", color: "#fff", padding: "20px 24px", borderRadius: "10px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "16px", marginBottom: "24px", flexWrap: "nowrap" }}>
+            {/* Company info */}
+            <div style={{ flex: "1 1 auto", minWidth: "0" }}>
+              {logo && <img src={logo} alt="logo" style={{ height: "100px", maxWidth: "130px", objectFit: "contain", marginBottom: "8px", display: "block" }} crossOrigin="anonymous" />}
+              <div style={{ fontWeight: "700", fontSize: "15px" }}>{companyDisplay}</div>
+              {v.companyTrn && <div style={{ fontSize: "11px", opacity: 0.7, marginTop: "2px", direction: "ltr", textAlign: lang === "ar" ? "right" : "left" }}>{lbl("trn", lang)}: {v.companyTrn}</div>}
+              {companyAddr && <div style={{ fontSize: "11px", opacity: 0.7, marginTop: "2px" }}>{companyAddr}</div>}
+              {v.companyPhone && <div style={{ fontSize: "11px", opacity: 0.7, marginTop: "2px" }}>{lbl("phone", lang)}: {v.companyPhone}</div>}
+              {v.companyEmail && <div style={{ fontSize: "11px", opacity: 0.7, marginTop: "2px" }}>{v.companyEmail}</div>}
+            </div>
+            {/* Document title + meta */}
+            <div style={{ flex: "0 0 auto", ...titleAlignStyle }}>
+              {/* Arabic title */}
+              {(lang === "ar" || lang === "both") && (
+                <div style={{ fontSize: "26px", fontWeight: "900", direction: "rtl", textAlign: "right", lineHeight: "1.2" }}>{title.ar}</div>
+              )}
+              {/* English title */}
+              {(lang === "en" || lang === "both") && (
+                <div style={{ fontSize: lang === "both" ? "14px" : "26px", fontWeight: lang === "both" ? "700" : "900", opacity: lang === "both" ? 0.75 : 1, direction: "ltr", textAlign: lang === "ar" ? "right" : "left", letterSpacing: "-0.5px", lineHeight: "1.3", marginTop: lang === "both" ? "2px" : "0" }}>{title.en}</div>
+              )}
+              <div style={{ fontFamily: "monospace", fontSize: "12px", opacity: 0.7, marginTop: "6px", direction: "ltr", textAlign: lang === "ar" ? "right" : "left" }}>#{v.invoiceNumber || ""}</div>
+              <div style={{ fontSize: "11px", opacity: 0.7, marginTop: "4px" }}>
+                {lbl("date", lang)}: <strong style={{ color: "#fff" }}>{v.invoiceDate || ""}</strong>
+              </div>
+              {v.dueDate && <div style={{ fontSize: "11px", opacity: 0.7, marginTop: "2px" }}>{lbl("due", lang)}: <strong style={{ color: "#fff" }}>{v.dueDate}</strong></div>}
+            </div>
           </div>
-          {v.dueDate && <div style={{ fontSize: "11px", opacity: 0.7 }}>{lbl("due", lang)}: <strong style={{ color: "#fff" }}>{v.dueDate}</strong></div>}
-        </div>
-      </div>
+        );
+      })()}
 
       {/* Bill-to + Total */}
       <div style={{ display: "flex", gap: "16px", marginBottom: "24px" }}>
