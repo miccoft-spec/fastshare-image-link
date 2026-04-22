@@ -89,7 +89,7 @@ export default function ProjectDetail() {
   const processFiles = useCallback((files: File[]) => {
     const valid = files
       .filter((f) => f.type !== "application/pdf" && f.type.startsWith("image/"))
-      .slice(0, 10);
+      .slice(0, 50);
     const hasPdf = files.some((f) => f.type === "application/pdf");
 
     if (valid.length === 0 && !hasPdf) {
@@ -368,7 +368,7 @@ export default function ProjectDetail() {
                     </div>
                     <div>
                       <h3 className="text-lg font-semibold">رفع فواتير لـ {project.name}</h3>
-                      <p className="text-muted-foreground text-sm mt-1">اسحب وأفلت أو اضغط للاختيار — حتى 10 صور دفعة واحدة</p>
+                      <p className="text-muted-foreground text-sm mt-1">اسحب وأفلت أو اضغط للاختيار — حتى 50 صور دفعة واحدة</p>
                     </div>
                     <div className="flex items-center gap-2">
                       <Badge variant="outline" className="text-xs gap-1">
@@ -378,7 +378,7 @@ export default function ProjectDetail() {
                         <Images className="h-3 w-3" />صور متعددة: تصنيف يدوي
                       </Badge>
                     </div>
-                    <p className="text-xs text-slate-500">PNG • JPG • WebP (حتى 10 صور)</p>
+                    <p className="text-xs text-slate-500">PNG • JPG • WebP (حتى 50 صور)</p>
                   </div>
                 )}
               </div>
