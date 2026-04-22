@@ -21,7 +21,7 @@ import {
   Document, Packer, Paragraph, Table, TableRow, TableCell,
   TextRun, HeadingLevel, AlignmentType, WidthType, BorderStyle, ShadingType,
 } from "docx";
-import { useGetProject, useCreateInvoice, getListInvoicesQueryKey } from "@workspace/api-client-react";
+import { useGetProject, useCreateInvoice, useListProjects, getListProjectsQueryKey, getListInvoicesQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 
 /* ─── Types ─── */
@@ -346,12 +346,22 @@ export default function IssueInvoice() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stampInputRef = useRef<HTMLInputElement>(null);
   const signatureInputRef = useRef<HTMLInputElement>(null);
+  const [selectedClientProjectId, setSelectedClientProjectId] = useState<number | null>(null);
   const createInvoiceMutation = useCreateInvoice();
 
   /* ── Load project data for pre-fill ── */
   const { data: project } = useGetProject(projectId ?? 0, {
     query: { enabled: !!projectId, queryKey: [`/api/projects/${projectId}`] as const }
   });
+
+  /* ── Load all companies for client autocomplete ── */
+  const { data: allProjectsData } = useListProjects({ query: { queryKey: getListProjectsQueryKey() } });
+  const allProjects = (allProjectsData?.projects ?? []) as Array<{
+    id: number; name: string; trn?: string | null; address?: string | null; email?: string | null;
+    phone?: string | null; businessType?: string | null;
+  }>;
+  // Exclude current company from client suggestions
+  const clientProjectOptions = allProjects.filter((p) => p.id !== projectId);
 
   const today = new Date().toISOString().split("T")[0];
   const form = useForm<FormValues>({
@@ -442,14 +452,51 @@ export default function IssueInvoice() {
         },
       },
       {
-        onSuccess: (inv) => {
+        onSuccess: async (inv) => {
           setSavedInvoiceId(inv.id);
           queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey({ projectId: projectId ?? undefined }) });
-          toast({ title: "✓ تم حفظ الفاتورة", description: `رقم الفاتورة: ${inv.internalNumber}` });
+
+          /* ── Mirror: sales → expense at client company ── */
+          if (saveCategory === "sales" && selectedClientProjectId) {
+            try {
+              const v = form.getValues();
+              const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
+              const year = new Date(v.invoiceDate || today).getFullYear();
+              await fetch(`${BASE}/api/invoices`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  projectId: selectedClientProjectId,
+                  supplier: v.companyName?.trim() || "—",
+                  trn: v.companyTrn?.trim() || null,
+                  invoiceNumber: v.invoiceNumber?.trim() || null,
+                  date: v.invoiceDate || null,
+                  total: totals.total,
+                  vat: totals.vat,
+                  currency: v.currency || "AED",
+                  type: "itemized",
+                  year,
+                  category: "expenses",
+                  subcategory: "مشتريات عامة",
+                  confidenceScore: 100,
+                  items: (v.items || []).map((item) => {
+                    const { vat: itemVat } = calcItem(item as { quantity: number; unitPrice: number; vatRate: number });
+                    return { itemName: item.description || "—", quantity: Number(item.quantity) || 1, price: Number(item.unitPrice) || 0, vat: itemVat };
+                  }),
+                }),
+              });
+              queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey({ projectId: selectedClientProjectId }) });
+              toast({ title: "✓ تم حفظ الفاتورة", description: `تم تسجيلها أيضاً كمصروف عند العميل المسجّل` });
+            } catch {
+              toast({ title: "✓ تم حفظ الفاتورة", description: `تعذّر نسخها كمصروف عند العميل — ${inv.internalNumber}`, variant: "destructive" });
+            }
+          } else {
+            toast({ title: "✓ تم حفظ الفاتورة", description: `رقم الفاتورة: ${inv.internalNumber}` });
+          }
+
           if (projectId) {
             setLocation(`/projects/${projectId}/invoices`);
           } else {
-            // refetch next number for the next invoice
             const year = new Date(form.getValues("invoiceDate") || today).getFullYear();
             const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
             fetch(`${BASE}/api/invoices/next-number?year=${year}`)
@@ -923,8 +970,65 @@ export default function IssueInvoice() {
 
             {/* Client */}
             <Card>
-              <CardHeader className="pb-3"><CardTitle className="text-sm font-semibold">بيانات العميل / المورد — Client / Supplier</CardTitle></CardHeader>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-semibold">بيانات العميل / المورد — Client / Supplier</CardTitle>
+              </CardHeader>
               <CardContent>
+                {/* Quick-fill from registered companies */}
+                {clientProjectOptions.length > 0 && (
+                  <div className="mb-4 p-3 bg-primary/5 border border-primary/15 rounded-lg space-y-2">
+                    <p className="text-xs font-medium text-primary flex items-center gap-1.5">
+                      <Building2 className="h-3.5 w-3.5" />
+                      اختر من الشركات المسجلة لديك
+                    </p>
+                    <div className="flex gap-2 flex-wrap">
+                      {clientProjectOptions.map((cp) => (
+                        <button
+                          key={cp.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedClientProjectId(cp.id);
+                            form.setValue("clientName", cp.name);
+                            form.setValue("clientNameEn", cp.businessType || "");
+                            form.setValue("clientTrn", cp.trn || "");
+                            form.setValue("clientPhone", cp.phone || "");
+                            form.setValue("clientAddress", cp.address || "");
+                            form.setValue("clientAddressEn", "");
+                          }}
+                          className={`text-xs px-3 py-1.5 rounded-full border transition-all ${
+                            selectedClientProjectId === cp.id
+                              ? "bg-primary text-primary-foreground border-primary font-medium"
+                              : "bg-background border-border hover:border-primary/50 hover:bg-primary/5"
+                          }`}
+                        >
+                          {cp.name}
+                        </button>
+                      ))}
+                      {selectedClientProjectId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedClientProjectId(null);
+                            form.setValue("clientName", "");
+                            form.setValue("clientNameEn", "");
+                            form.setValue("clientTrn", "");
+                            form.setValue("clientPhone", "");
+                            form.setValue("clientAddress", "");
+                            form.setValue("clientAddressEn", "");
+                          }}
+                          className="text-xs px-3 py-1.5 rounded-full border border-destructive/30 text-destructive hover:bg-destructive/5 transition-all"
+                        >
+                          ✕ مسح
+                        </button>
+                      )}
+                    </div>
+                    {selectedClientProjectId && saveCategory === "sales" && (
+                      <p className="text-[11px] text-emerald-600 font-medium flex items-center gap-1">
+                        <span>✓</span> سيتم تسجيل هذه الفاتورة تلقائياً كمصروف عند هذا العميل
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-3">
                   <FormField control={form.control} name="clientName" render={({ field }) => (
                     <FormItem>
