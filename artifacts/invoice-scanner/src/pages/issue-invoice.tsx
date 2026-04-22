@@ -353,13 +353,25 @@ export default function IssueInvoice() {
   });
 
   /* ── Pre-fill company fields from project ── */
-  const projectFull = project as typeof project & { businessType?: string | null; trn?: string | null; address?: string | null; email?: string | null };
+  const projectFull = project as typeof project & {
+    businessType?: string | null;
+    trn?: string | null;
+    address?: string | null;
+    email?: string | null;
+    logoUrl?: string | null;
+    stampUrl?: string | null;
+    signatureUrl?: string | null;
+  };
   useEffect(() => {
     if (!projectFull) return;
     form.setValue("companyName", projectFull.name ?? "");
-    if (projectFull.trn) form.setValue("companyTrn", projectFull.trn);
+    if (projectFull.trn)     form.setValue("companyTrn",     projectFull.trn);
     if (projectFull.address) form.setValue("companyAddress", projectFull.address);
-    if (projectFull.email) form.setValue("companyEmail", projectFull.email);
+    if (projectFull.email)   form.setValue("companyEmail",   projectFull.email);
+    // Auto-fill logo, stamp, signature from company profile
+    if (projectFull.logoUrl)      setLogo(projectFull.logoUrl);
+    if (projectFull.stampUrl)     setStamp(projectFull.stampUrl);
+    if (projectFull.signatureUrl) setSignature(projectFull.signatureUrl);
   }, [projectFull?.id]);
 
   /* ── Fetch next invoice number for this project+year ── */
@@ -784,7 +796,12 @@ export default function IssueInvoice() {
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">اللوجو / Logo</Label>
+                  <Label className="text-xs text-muted-foreground flex items-center gap-1.5">
+                    اللوجو / Logo
+                    {logo && logo === projectFull?.logoUrl && (
+                      <span className="text-[9px] bg-primary/10 text-primary border border-primary/20 rounded px-1.5 py-0.5 font-medium">من بيانات الشركة</span>
+                    )}
+                  </Label>
                   {logo ? (
                     <div className="flex items-center gap-3">
                       <img src={logo} alt="logo" className="h-16 w-auto max-w-[140px] object-contain rounded border p-1" />
@@ -1047,7 +1064,12 @@ export default function IssueInvoice() {
                 <div className="grid grid-cols-2 gap-4">
                   {/* Signature */}
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">التوقيع / Signature</Label>
+                    <Label className="text-xs text-muted-foreground flex items-center gap-1.5">
+                      التوقيع / Signature
+                      {signature && signature === projectFull?.signatureUrl && (
+                        <span className="text-[9px] bg-primary/10 text-primary border border-primary/20 rounded px-1.5 py-0.5 font-medium">من بيانات الشركة</span>
+                      )}
+                    </Label>
                     {signature ? (
                       <div className="flex items-center gap-2">
                         <img src={signature} alt="signature" className="h-14 w-auto max-w-[120px] object-contain rounded border p-1" />
@@ -1066,7 +1088,12 @@ export default function IssueInvoice() {
                   </div>
                   {/* Stamp */}
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">الختم / Stamp</Label>
+                    <Label className="text-xs text-muted-foreground flex items-center gap-1.5">
+                      الختم / Stamp
+                      {stamp && stamp === projectFull?.stampUrl && (
+                        <span className="text-[9px] bg-primary/10 text-primary border border-primary/20 rounded px-1.5 py-0.5 font-medium">من بيانات الشركة</span>
+                      )}
+                    </Label>
                     {stamp ? (
                       <div className="flex items-center gap-2">
                         <img src={stamp} alt="stamp" className="h-14 w-auto max-w-[80px] object-contain rounded border p-1" />
