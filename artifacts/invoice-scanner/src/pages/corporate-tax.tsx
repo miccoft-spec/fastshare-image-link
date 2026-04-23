@@ -39,7 +39,7 @@ interface ManualExpenseItem {
 }
 
 const MANUAL_EXP_CATS = [
-  { key: "real_salaries", label: "رواتب حقيقية", icon: "👥", color: "border-indigo-200 bg-indigo-50 text-indigo-800", accent: "text-indigo-700", btn: "border-indigo-300 text-indigo-700" },
+  { key: "real_salaries", label: "رواتب", icon: "👥", color: "border-indigo-200 bg-indigo-50 text-indigo-800", accent: "text-indigo-700", btn: "border-indigo-300 text-indigo-700" },
   { key: "rents",         label: "إيجارات",       icon: "🏢", color: "border-amber-200  bg-amber-50  text-amber-800",  accent: "text-amber-700",  btn: "border-amber-300  text-amber-700"  },
   { key: "marketing",     label: "تسويق",         icon: "📢", color: "border-pink-200   bg-pink-50   text-pink-800",   accent: "text-pink-700",   btn: "border-pink-300   text-pink-700"   },
   { key: "consulting",    label: "استشارات",      icon: "💼", color: "border-purple-200 bg-purple-50 text-purple-800", accent: "text-purple-700", btn: "border-purple-300 text-purple-700" },
