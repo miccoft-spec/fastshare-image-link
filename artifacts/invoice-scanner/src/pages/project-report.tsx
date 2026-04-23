@@ -135,7 +135,7 @@ export default function ProjectReport() {
     const wb = XLSX.utils.book_new();
     const fmt = (n: number) => +n.toFixed(2);
 
-    // Summary sheet
+    /* ── Sheet 1: ملخص الضريبة ── */
     const summaryRows = [
       { "البند": "الفترة من",            "القيمة": vatReport.periodFrom },
       { "البند": "الفترة إلى",           "القيمة": vatReport.periodTo  },
@@ -157,24 +157,52 @@ export default function ProjectReport() {
     wsSummary["!cols"] = [{ wch: 38 }, { wch: 22 }];
     XLSX.utils.book_append_sheet(wb, wsSummary, "ملخص الضريبة");
 
-    // Details sheet
-    const detailRows = vatReport.invoices.map((inv) => ({
-      "رقم الفاتورة": inv.internalNumber,
-      "التاريخ": inv.date ?? "",
-      "المورد": inv.supplier,
-      "الرقم الضريبي": inv.trn ?? "",
-      "التصنيف": inv.category === "sales" ? "مبيعات" : inv.category === "expenses" ? "مشتريات" : "",
-      "ضريبة القيمة المضافة": fmt(inv.vat),
-      "الإجمالي بدون ضريبة": fmt(inv.total - inv.vat),
-      "الإجمالي الكامل": fmt(inv.total),
-      "العملة": inv.currency,
-    }));
-    const wsDetail = XLSX.utils.json_to_sheet(detailRows);
-    wsDetail["!cols"] = [{ wch: 20 }, { wch: 14 }, { wch: 30 }, { wch: 18 }, { wch: 12 }, { wch: 16 }, { wch: 20 }, { wch: 16 }, { wch: 8 }];
-    XLSX.utils.book_append_sheet(wb, wsDetail, "تفاصيل الفواتير");
+    /* helper: build a detail sheet from an array of invoices + a totals row */
+    const makeDetailSheet = (rows: InvoiceRow[]) => {
+      const dataRows = rows.map((inv) => ({
+        "رقم الفاتورة":           inv.internalNumber,
+        "التاريخ":                inv.date ?? "",
+        "المورد / العميل":        inv.supplier,
+        "الرقم الضريبي (TRN)":   inv.trn ?? "",
+        "الإجمالي بدون ضريبة":   fmt(inv.total - inv.vat),
+        "ضريبة القيمة المضافة":  fmt(inv.vat),
+        "الإجمالي الكامل":       fmt(inv.total),
+        "العملة":                 inv.currency,
+      }));
 
-    XLSX.writeFile(wb, `${project?.name ?? "شركة"}_ضريبة_${vatReport.periodFrom}_${vatReport.periodTo}.xlsx`);
-    toast({ title: "تم تصدير تقرير الضريبة", description: `${vatReport.invoices.length} فاتورة` });
+      /* totals row */
+      const totalExVat = rows.reduce((s, i) => s + (i.total - i.vat), 0);
+      const totalVat   = rows.reduce((s, i) => s + i.vat, 0);
+      const totalAll   = rows.reduce((s, i) => s + i.total, 0);
+      dataRows.push({
+        "رقم الفاتورة":          `الإجمالي (${rows.length} فاتورة)`,
+        "التاريخ":               "",
+        "المورد / العميل":       "",
+        "الرقم الضريبي (TRN)":  "",
+        "الإجمالي بدون ضريبة":  fmt(totalExVat),
+        "ضريبة القيمة المضافة": fmt(totalVat),
+        "الإجمالي الكامل":      fmt(totalAll),
+        "العملة":                "",
+      });
+
+      const ws = XLSX.utils.json_to_sheet(dataRows);
+      ws["!cols"] = [{ wch: 20 }, { wch: 14 }, { wch: 30 }, { wch: 20 }, { wch: 22 }, { wch: 20 }, { wch: 18 }, { wch: 8 }];
+      return ws;
+    };
+
+    /* ── Sheet 2: المبيعات ── */
+    const salesInvs    = vatReport.invoices.filter((i) => i.category === "sales");
+    const wsSales = makeDetailSheet(salesInvs);
+    XLSX.utils.book_append_sheet(wb, wsSales, "المبيعات");
+
+    /* ── Sheet 3: المصروفات ── */
+    const expenseInvs  = vatReport.invoices.filter((i) => i.category === "expenses");
+    const wsExpenses = makeDetailSheet(expenseInvs);
+    XLSX.utils.book_append_sheet(wb, wsExpenses, "المصروفات");
+
+    const fileName = `${project?.name ?? "شركة"}_ضريبة_${vatReport.periodFrom}_${vatReport.periodTo}.xlsx`;
+    XLSX.writeFile(wb, fileName);
+    toast({ title: "تم تصدير تقرير الضريبة", description: `${salesInvs.length} مبيعات • ${expenseInvs.length} مصروفات` });
   };
 
   const summaryByYear = (): YearSummary[] => {
