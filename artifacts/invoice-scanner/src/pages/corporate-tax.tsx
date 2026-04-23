@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import {
   ArrowLeft, Building2, TrendingUp, TrendingDown, Scale, Receipt,
   Landmark, Download, AlertCircle, ChevronDown, ChevronUp,
-  Home, Package, Plus, Trash2, Pencil, Check, X,
+  Home, Package, Plus, Trash2, Pencil, Check, X, FileText,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { useToast } from "@/hooks/use-toast";
@@ -29,6 +29,22 @@ interface FixedAsset {
   acquisitionYear: number;
   usefulLifeYears: number;
 }
+
+interface ManualExpenseItem {
+  id: string;
+  category: string;
+  description: string;
+  amount: number;
+  year: number;
+}
+
+const MANUAL_EXP_CATS = [
+  { key: "real_salaries", label: "رواتب حقيقية", icon: "👥", color: "border-indigo-200 bg-indigo-50 text-indigo-800", accent: "text-indigo-700", btn: "border-indigo-300 text-indigo-700" },
+  { key: "rents",         label: "إيجارات",       icon: "🏢", color: "border-amber-200  bg-amber-50  text-amber-800",  accent: "text-amber-700",  btn: "border-amber-300  text-amber-700"  },
+  { key: "marketing",     label: "تسويق",         icon: "📢", color: "border-pink-200   bg-pink-50   text-pink-800",   accent: "text-pink-700",   btn: "border-pink-300   text-pink-700"   },
+  { key: "consulting",    label: "استشارات",      icon: "💼", color: "border-purple-200 bg-purple-50 text-purple-800", accent: "text-purple-700", btn: "border-purple-300 text-purple-700" },
+  { key: "software",      label: "أنظمة وبرامج", icon: "💻", color: "border-cyan-200   bg-cyan-50   text-cyan-800",   accent: "text-cyan-700",   btn: "border-cyan-300   text-cyan-700"   },
+];
 
 function calcCorporateTax(netProfit: number): { taxable: number; tax: number; effective: number } {
   if (netProfit <= 0) return { taxable: 0, tax: 0, effective: 0 };
@@ -65,6 +81,7 @@ const SUBCATEGORY_LABELS: Record<string, string> = {
   salaries: "رواتب وأجور",
   fuel: "بترول ووقود",
   maintenance: "صيانة",
+  electricity: "كهرباء",
   purchases: "مشتريات عامة",
   other_expenses: "مصاريف أخرى",
 };
@@ -98,6 +115,22 @@ export default function CorporateTax() {
   useEffect(() => {
     try { setAssets(JSON.parse(localStorage.getItem(storageKey) ?? "[]")); } catch { setAssets([]); }
   }, [storageKey]);
+
+  // ── Manual Expenses State ─────────────────────────────────────────────────
+  const manualKey = `manual_expenses_project_${projectId}`;
+  const [manualItems, setManualItems] = useState<ManualExpenseItem[]>(() => {
+    try { return JSON.parse(localStorage.getItem(manualKey) ?? "[]"); } catch { return []; }
+  });
+  const [editingManual, setEditingManual] = useState<Partial<ManualExpenseItem> & { isNew?: boolean } | null>(null);
+
+  const saveManual = useCallback((updated: ManualExpenseItem[]) => {
+    setManualItems(updated);
+    localStorage.setItem(manualKey, JSON.stringify(updated));
+  }, [manualKey]);
+
+  useEffect(() => {
+    try { setManualItems(JSON.parse(localStorage.getItem(manualKey) ?? "[]")); } catch { setManualItems([]); }
+  }, [manualKey]);
 
   const selectedYear = yearFilter !== "all" ? Number(yearFilter) : undefined;
 
@@ -137,6 +170,16 @@ export default function CorporateTax() {
     ? assets.reduce((sum, a) => sum + calcAssetDepreciation(a, selectedYear), 0)
     : assets.reduce((sum, a) => sum + a.cost / a.usefulLifeYears, 0);
 
+  // Manual expenses filtered by year
+  const filteredManual = manualItems.filter((m) => selectedYear ? m.year === selectedYear : true);
+  const totalManualExpenses = filteredManual.reduce((s, m) => s + m.amount, 0);
+
+  // Manual expenses grouped by category
+  const manualByCategory = MANUAL_EXP_CATS.reduce<Record<string, ManualExpenseItem[]>>((acc, cat) => {
+    acc[cat.key] = filteredManual.filter((m) => m.category === cat.key);
+    return acc;
+  }, {});
+
   // Expense sub-totals
   const expBySubcat = expenseInvoices.reduce<Record<string, { total: number; vat: number; count: number }>>((acc, inv) => {
     const key = (inv.subcategory as string) || "other";
@@ -147,8 +190,8 @@ export default function CorporateTax() {
     return acc;
   }, {});
 
-  const totalDeductible = expensesExVat + totalDepreciation;
-  const netProfit = revenueExVat - totalDeductible;
+  const totalDeductible   = expensesExVat + totalDepreciation + totalManualExpenses;
+  const netProfit         = revenueExVat - totalDeductible;
   const { taxable, tax: corporateTax, effective } = calcCorporateTax(netProfit);
   const netProfitAfterTax = netProfit - corporateTax;
 
@@ -166,6 +209,31 @@ export default function CorporateTax() {
 
   const deleteAsset = (id: string) => saveAssets(assets.filter(a => a.id !== id));
 
+  // ── Manual Expense editing helpers ────────────────────────────────────────
+  const startNewManual = (categoryKey: string) => {
+    setEditingManual({ isNew: true, category: categoryKey, description: "", amount: 0, year: selectedYear ?? CURRENT_YEAR });
+  };
+
+  const saveManualItem = () => {
+    if (!editingManual?.description || !editingManual.amount || !editingManual.category) return;
+    const updated = editingManual.isNew
+      ? [...manualItems, {
+          id: Date.now().toString(),
+          category: editingManual.category!,
+          description: editingManual.description!,
+          amount: Number(editingManual.amount),
+          year: Number(editingManual.year ?? selectedYear ?? CURRENT_YEAR),
+        }]
+      : manualItems.map(m => m.id === editingManual.id
+          ? { ...m, description: editingManual.description!, amount: Number(editingManual.amount), year: Number(editingManual.year ?? m.year) }
+          : m
+        );
+    saveManual(updated);
+    setEditingManual(null);
+  };
+
+  const deleteManualItem = (id: string) => saveManual(manualItems.filter(m => m.id !== id));
+
   // ── Export ───────────────────────────────────────────────────────────────────
   const handleExport = () => {
     const wb = XLSX.utils.book_new();
@@ -181,6 +249,7 @@ export default function CorporateTax() {
       { "البند": "ضريبة القيمة المضافة المدفوعة", "المبلغ (AED)": vatPaid },
       { "البند": "المصاريف صافية من الضريبة", "المبلغ (AED)": expensesExVat },
       { "البند": "استهلاك الأصول الثابتة (السنة " + yearLabel + ")", "المبلغ (AED)": totalDepreciation },
+      { "البند": "المصاريف اليدوية الإضافية", "المبلغ (AED)": totalManualExpenses },
       { "البند": "إجمالي المصاريف والاستهلاك", "المبلغ (AED)": totalDeductible },
       { "البند": "──────────────────────", "المبلغ (AED)": "" },
       { "البند": "صافي الربح / الخسارة قبل الضريبة", "المبلغ (AED)": netProfit },
@@ -241,6 +310,18 @@ export default function CorporateTax() {
     const wsExp = XLSX.utils.json_to_sheet(expRows.length > 0 ? expRows : [{}]);
     wsExp["!cols"] = [{ wch: 22 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 18 }];
     XLSX.utils.book_append_sheet(wb, wsExp, "تفصيل المصاريف");
+
+    // Manual expenses sheet
+    const manualRows = filteredManual.map((m, i) => ({
+      "#": i + 1,
+      "الفئة": MANUAL_EXP_CATS.find(c => c.key === m.category)?.label ?? m.category,
+      "البيان": m.description,
+      "السنة": m.year,
+      "المبلغ (AED)": m.amount,
+    }));
+    const wsManual = XLSX.utils.json_to_sheet(manualRows.length > 0 ? manualRows : [{ "#": "لا توجد مصاريف يدوية" }]);
+    wsManual["!cols"] = [{ wch: 5 }, { wch: 20 }, { wch: 32 }, { wch: 10 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, wsManual, "المصاريف اليدوية");
 
     XLSX.writeFile(wb, `${companyName}_ضريبة_شركات_${yearLabel}.xlsx`);
     toast({ title: "✓ تم تصدير القوائم المالية" });
@@ -322,6 +403,9 @@ export default function CorporateTax() {
           <div className="space-y-0 divide-y divide-slate-100">
             <Row label="الإيرادات (صافي من الضريبة)"  value={fmt(revenueExVat)}  color="text-emerald-700" />
             <Row label="المصاريف التشغيلية (صافي)"    value={fmt(expensesExVat)} color="text-red-600" />
+            {totalManualExpenses > 0 && (
+              <Row label="المصاريف اليدوية الإضافية" value={fmt(totalManualExpenses)} color="text-violet-600" />
+            )}
             {totalDepreciation > 0 && (
               <Row
                 label="استهلاك الأصول الثابتة"
@@ -348,10 +432,154 @@ export default function CorporateTax() {
               <Row label="إجمالي المصاريف (شامل الضريبة)"       value={fmt(totalExpenses)} indent />
               <Row label="ضريبة القيمة المضافة المدفوعة"         value={fmt(vatPaid)}       indent color="text-muted-foreground" />
               <Row label="المصاريف صافية من الضريبة"             value={fmt(expensesExVat)} indent />
+              {totalManualExpenses > 0 && (
+                <Row label="المصاريف اليدوية الإضافية"           value={fmt(totalManualExpenses)} indent color="text-violet-600" />
+              )}
               {totalDepreciation > 0 && (
                 <Row label="استهلاك الأصول الثابتة"              value={fmt(totalDepreciation)} indent color="text-orange-600" />
               )}
               <Row label="إجمالي المصاريف + الاستهلاك"           value={fmt(totalDeductible)} indent bold />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* ── MANUAL EXPENSES ────────────────────────────────── */}
+      <Card className="shadow-sm border-violet-200">
+        <CardHeader className="pb-2 cursor-pointer select-none" onClick={() => toggle("manual")}>
+          <CardTitle className="flex items-center justify-between text-base">
+            <div className="flex items-center gap-2">
+              <FileText className="h-5 w-5 text-violet-600" />
+              المصاريف اليدوية القابلة للخصم
+            </div>
+            <div className="flex items-center gap-3">
+              {totalManualExpenses > 0 && (
+                <span className="text-sm font-normal text-violet-700 bg-violet-50 border border-violet-200 rounded-full px-3 py-0.5">
+                  {filteredManual.length} بند — {fmt(totalManualExpenses)}
+                </span>
+              )}
+              {expandedSection === "manual" ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </div>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0 space-y-3">
+          {filteredManual.length === 0 && expandedSection !== "manual" && (
+            <p className="text-sm text-muted-foreground text-center py-2">
+              أضف مصاريف يدوية (رواتب، إيجارات، تسويق...) لتُخصم من الربح الخاضع للضريبة.
+            </p>
+          )}
+
+          {expandedSection === "manual" && (
+            <div className="space-y-4 pt-1">
+              {MANUAL_EXP_CATS.map((cat) => {
+                const items = manualByCategory[cat.key] ?? [];
+                const catTotal = items.reduce((s, m) => s + m.amount, 0);
+                const isAddingThis = editingManual?.isNew && editingManual.category === cat.key;
+
+                return (
+                  <div key={cat.key} className={`rounded-xl border p-3 ${cat.color}`}>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">{cat.icon}</span>
+                        <span className="font-semibold text-sm">{cat.label}</span>
+                        {items.length > 0 && (
+                          <span className="text-xs bg-white/60 rounded-full px-2 py-0.5 font-mono">
+                            {fmt(catTotal)}
+                          </span>
+                        )}
+                      </div>
+                      {!editingManual && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className={`h-7 gap-1 text-xs bg-white/70 ${cat.btn}`}
+                          onClick={() => startNewManual(cat.key)}
+                        >
+                          <Plus className="h-3 w-3" /> إضافة
+                        </Button>
+                      )}
+                    </div>
+
+                    {items.length > 0 && (
+                      <div className="space-y-1.5 mb-2">
+                        {items.map((item) => {
+                          const isEditingThis = editingManual?.id === item.id && !editingManual.isNew;
+                          return (
+                            <div key={item.id}>
+                              {isEditingThis ? (
+                                <ManualExpenseForm
+                                  value={editingManual!}
+                                  onChange={setEditingManual}
+                                  onSave={saveManualItem}
+                                  onCancel={() => setEditingManual(null)}
+                                  selectedYear={selectedYear}
+                                />
+                              ) : (
+                                <div className="flex items-center justify-between bg-white/70 rounded-lg px-3 py-2 text-sm">
+                                  <div>
+                                    <p className="font-medium text-slate-800">{item.description}</p>
+                                    <p className="text-xs text-muted-foreground">سنة {item.year}</p>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono font-semibold" dir="ltr">{fmt(item.amount)}</span>
+                                    <Button size="icon" variant="ghost" className="h-6 w-6 text-slate-400 hover:text-blue-600"
+                                      onClick={() => setEditingManual({ ...item })}>
+                                      <Pencil className="h-3 w-3" />
+                                    </Button>
+                                    <Button size="icon" variant="ghost" className="h-6 w-6 text-slate-400 hover:text-red-600"
+                                      onClick={() => deleteManualItem(item.id)}>
+                                      <Trash2 className="h-3 w-3" />
+                                    </Button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {isAddingThis && (
+                      <ManualExpenseForm
+                        value={editingManual!}
+                        onChange={setEditingManual}
+                        onSave={saveManualItem}
+                        onCancel={() => setEditingManual(null)}
+                        selectedYear={selectedYear}
+                      />
+                    )}
+
+                    {items.length === 0 && !isAddingThis && (
+                      <p className="text-xs text-center py-1 opacity-60">لا توجد بنود — اضغط إضافة</p>
+                    )}
+                  </div>
+                );
+              })}
+
+              {filteredManual.length > 0 && (
+                <>
+                  <Separator />
+                  <div className="flex justify-between items-center px-1">
+                    <span className="text-sm font-semibold text-slate-700">إجمالي المصاريف اليدوية</span>
+                    <span className="font-mono font-bold text-violet-700" dir="ltr">{fmt(totalManualExpenses)}</span>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {expandedSection !== "manual" && filteredManual.length > 0 && (
+            <div className="divide-y divide-slate-100">
+              {MANUAL_EXP_CATS.filter(cat => (manualByCategory[cat.key]?.length ?? 0) > 0).map(cat => {
+                const catTotal = (manualByCategory[cat.key] ?? []).reduce((s, m) => s + m.amount, 0);
+                return (
+                  <div key={cat.key} className="flex justify-between items-center py-2 text-sm">
+                    <span className="text-slate-600">{cat.icon} {cat.label}</span>
+                    <span className="font-mono text-slate-800" dir="ltr">{fmt(catTotal)}</span>
+                  </div>
+                );
+              })}
+              <Row label="الإجمالي" value={fmt(totalManualExpenses)} bold color="text-violet-700" />
             </div>
           )}
         </CardContent>
@@ -731,6 +959,70 @@ function AssetForm({
         </Button>
         <Button size="sm" className="h-7 gap-1 bg-orange-600 hover:bg-orange-700 text-white" onClick={onSave}
           disabled={!value.name || !value.cost || !value.usefulLifeYears}>
+          <Check className="h-3.5 w-3.5" /> حفظ
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ── Manual Expense Form Component ─────────────────────────────────────────────
+function ManualExpenseForm({
+  value,
+  onChange,
+  onSave,
+  onCancel,
+  selectedYear,
+}: {
+  value: Partial<ManualExpenseItem> & { isNew?: boolean };
+  onChange: (v: Partial<ManualExpenseItem> & { isNew?: boolean }) => void;
+  onSave: () => void;
+  onCancel: () => void;
+  selectedYear?: number;
+}) {
+  return (
+    <div className="space-y-2 bg-white/80 rounded-lg p-3 border border-white" dir="rtl">
+      <p className="text-xs font-semibold text-slate-700">{value.isNew ? "إضافة بند" : "تعديل البند"}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="col-span-2">
+          <Label className="text-xs text-slate-500 mb-1 block">البيان / الوصف</Label>
+          <Input
+            placeholder="مثال: راتب مدير، إيجار مكتب..."
+            value={value.description ?? ""}
+            onChange={(e) => onChange({ ...value, description: e.target.value })}
+            className="h-8 text-sm"
+          />
+        </div>
+        <div>
+          <Label className="text-xs text-slate-500 mb-1 block">المبلغ (AED)</Label>
+          <Input
+            type="number"
+            placeholder="0"
+            min={0}
+            value={value.amount ?? ""}
+            onChange={(e) => onChange({ ...value, amount: Number(e.target.value) })}
+            className="h-8 text-sm"
+            dir="ltr"
+          />
+        </div>
+        <div>
+          <Label className="text-xs text-slate-500 mb-1 block">السنة</Label>
+          <Input
+            type="number"
+            placeholder={String(selectedYear ?? CURRENT_YEAR)}
+            value={value.year ?? selectedYear ?? CURRENT_YEAR}
+            onChange={(e) => onChange({ ...value, year: Number(e.target.value) })}
+            className="h-8 text-sm"
+            dir="ltr"
+          />
+        </div>
+      </div>
+      <div className="flex gap-2 justify-end">
+        <Button size="sm" variant="ghost" className="h-7 gap-1 text-slate-600" onClick={onCancel}>
+          <X className="h-3.5 w-3.5" /> إلغاء
+        </Button>
+        <Button size="sm" className="h-7 gap-1 bg-violet-600 hover:bg-violet-700 text-white" onClick={onSave}
+          disabled={!value.description || !value.amount}>
           <Check className="h-3.5 w-3.5" /> حفظ
         </Button>
       </div>
