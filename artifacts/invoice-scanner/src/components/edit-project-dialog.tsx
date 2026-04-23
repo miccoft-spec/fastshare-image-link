@@ -129,6 +129,10 @@ export function EditProjectDialog({ project, trigger }: { project: ProjectFull; 
   const [password, setPassword] = useState("");
   const [clearPassword, setClearPassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [oldPassword, setOldPassword] = useState("");
+  const [showOldPassword, setShowOldPassword] = useState(false);
+  const [oldPasswordError, setOldPasswordError] = useState("");
+  const [verifyingOld, setVerifyingOld] = useState(false);
 
   // Image state
   const [logoUrl, setLogoUrl] = useState<string | null>(project.logoUrl ?? null);
@@ -150,13 +154,48 @@ export function EditProjectDialog({ project, trigger }: { project: ProjectFull; 
     setPassword("");
     setClearPassword(false);
     setShowPassword(false);
+    setOldPassword("");
+    setShowOldPassword(false);
+    setOldPasswordError("");
+    setVerifyingOld(false);
     setLogoUrl(project.logoUrl ?? null);
     setStampUrl(project.stampUrl ?? null);
     setSignatureUrl(project.signatureUrl ?? null);
     setOpen(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    const isChangingPassword = clearPassword || !!password.trim();
+
+    /* If the company already has a password and user wants to change/remove it,
+       verify the old password first */
+    if (project.hasPassword && isChangingPassword) {
+      if (!oldPassword.trim()) {
+        setOldPasswordError("يرجى إدخال كلمة المرور الحالية أولاً");
+        return;
+      }
+      setVerifyingOld(true);
+      setOldPasswordError("");
+      try {
+        const res = await fetch(`/api/projects/${project.id}/verify-password`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: oldPassword.trim() }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          setOldPasswordError("كلمة المرور الحالية غير صحيحة");
+          setVerifyingOld(false);
+          return;
+        }
+      } catch {
+        setOldPasswordError("حدث خطأ أثناء التحقق، حاول مرة أخرى");
+        setVerifyingOld(false);
+        return;
+      }
+      setVerifyingOld(false);
+    }
+
     const body: Record<string, unknown> = {
       name: name.trim(),
       description: desc.trim() || null,
@@ -351,63 +390,116 @@ export function EditProjectDialog({ project, trigger }: { project: ProjectFull; 
             </div>
 
             {/* Password section */}
-            <div className="space-y-2 border-t pt-4">
+            <div className="space-y-3 border-t pt-4">
               <Label className="flex items-center gap-1.5">
                 <Lock className="h-3.5 w-3.5 text-amber-500" />
                 كلمة مرور الشركة
               </Label>
 
-              {project.hasPassword && (
-                <div className="flex items-center gap-2 text-sm p-2 bg-amber-50 dark:bg-amber-950/30 rounded-md border border-amber-200 dark:border-amber-800">
-                  <Lock className="h-3.5 w-3.5 text-amber-600 flex-shrink-0" />
-                  <span className="text-amber-700 dark:text-amber-300">هذه الشركة محمية بكلمة مرور</span>
-                </div>
-              )}
+              {project.hasPassword ? (
+                <>
+                  {/* Old password field — required when changing */}
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">كلمة المرور الحالية</Label>
+                    <div className="relative">
+                      <Input
+                        type={showOldPassword ? "text" : "password"}
+                        value={oldPassword}
+                        onChange={(e) => { setOldPassword(e.target.value); setOldPasswordError(""); }}
+                        placeholder="أدخل كلمة المرور الحالية"
+                        className={`pl-10 ${oldPasswordError ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                        disabled={verifyingOld || updateMutation.isPending}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowOldPassword(!showOldPassword)}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      >
+                        {showOldPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    {oldPasswordError && (
+                      <p className="text-xs text-destructive flex items-center gap-1">
+                        <Lock className="h-3 w-3" />
+                        {oldPasswordError}
+                      </p>
+                    )}
+                  </div>
 
-              <div className="relative">
-                <Input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => { setPassword(e.target.value); setClearPassword(false); }}
-                  disabled={clearPassword}
-                  placeholder={project.hasPassword ? "أدخل كلمة مرور جديدة للتغيير" : "اتركها فارغة إذا لا تريد حماية"}
-                  className="pl-10"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+                  {/* New password field */}
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">كلمة المرور الجديدة</Label>
+                    <div className="relative">
+                      <Input
+                        type={showPassword ? "text" : "password"}
+                        value={password}
+                        onChange={(e) => { setPassword(e.target.value); setClearPassword(false); }}
+                        disabled={clearPassword || verifyingOld || updateMutation.isPending}
+                        placeholder="اتركها فارغة إذا لا تريد التغيير"
+                        className="pl-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    {password && !clearPassword && (
+                      <p className="text-xs text-amber-600 flex items-center gap-1">
+                        <Lock className="h-3 w-3" />
+                        سيُطلب هذا الباسورد عند فتح الشركة
+                      </p>
+                    )}
+                  </div>
 
-              {project.hasPassword && (
-                <label className="flex items-center gap-2 cursor-pointer select-none text-sm text-destructive">
-                  <input
-                    type="checkbox"
-                    checked={clearPassword}
-                    onChange={(e) => { setClearPassword(e.target.checked); if (e.target.checked) setPassword(""); }}
-                    className="rounded"
-                  />
-                  إزالة كلمة المرور (فتح الشركة للجميع)
-                </label>
-              )}
-
-              {password && !clearPassword && (
-                <p className="text-xs text-amber-600 flex items-center gap-1">
-                  <Lock className="h-3 w-3" />
-                  سيُطلب هذا الباسورد عند فتح الشركة
-                </p>
+                  <label className="flex items-center gap-2 cursor-pointer select-none text-sm text-destructive">
+                    <input
+                      type="checkbox"
+                      checked={clearPassword}
+                      onChange={(e) => { setClearPassword(e.target.checked); if (e.target.checked) setPassword(""); }}
+                      className="rounded"
+                      disabled={verifyingOld || updateMutation.isPending}
+                    />
+                    إزالة كلمة المرور (فتح الشركة للجميع)
+                  </label>
+                </>
+              ) : (
+                /* No existing password — just show new password field */
+                <>
+                  <div className="relative">
+                    <Input
+                      type={showPassword ? "text" : "password"}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="اتركها فارغة إذا لا تريد حماية"
+                      className="pl-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  {password && (
+                    <p className="text-xs text-amber-600 flex items-center gap-1">
+                      <Lock className="h-3 w-3" />
+                      سيُطلب هذا الباسورد عند فتح الشركة
+                    </p>
+                  )}
+                </>
               )}
             </div>
           </div>
 
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setOpen(false)}>إلغاء</Button>
-            <Button onClick={handleSave} disabled={!name.trim() || updateMutation.isPending} data-testid="button-confirm-edit-project">
-              {updateMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              حفظ التغييرات
+            <Button onClick={handleSave} disabled={!name.trim() || updateMutation.isPending || verifyingOld} data-testid="button-confirm-edit-project">
+              {(updateMutation.isPending || verifyingOld) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {verifyingOld ? "جاري التحقق..." : "حفظ التغييرات"}
             </Button>
           </DialogFooter>
         </DialogContent>
