@@ -3,6 +3,23 @@ import { projectsTable } from "./projects";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
+/**
+ * Atomic per-project invoice sequence counter.
+ * One row per (project_id, year, category).
+ * Use INSERT ... ON CONFLICT DO UPDATE RETURNING to get the next number
+ * without any race condition — even with concurrent requests.
+ */
+export const invoiceSequencesTable = pgTable("invoice_sequences", {
+  id:        serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().default(0),
+  year:      integer("year").notNull(),
+  category:  text("category").notNull(),
+  lastNum:   integer("last_num").notNull().default(0),
+}, (table) => [
+  uniqueIndex("invoice_sequences_project_year_category_idx")
+    .on(table.projectId, table.year, table.category),
+]);
+
 export const invoiceTypeEnum = pgEnum("invoice_type", ["shop", "itemized"]);
 
 export const invoicesTable = pgTable("invoices", {

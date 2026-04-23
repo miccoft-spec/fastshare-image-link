@@ -4,7 +4,7 @@ import OpenAI from "openai";
 import fs from "fs";
 import path from "path";
 import { execSync } from "child_process";
-import { db, invoicesTable, invoiceItemsTable } from "@workspace/db";
+import { db, invoicesTable, invoiceItemsTable, invoiceSequencesTable } from "@workspace/db";
 import { eq, desc, sql, count, sum, and, or, inArray } from "drizzle-orm";
 import {
   ListInvoicesQueryParams,
@@ -36,19 +36,65 @@ const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
 });
 
-async function generateInternalNumber(year: number, projectId?: number | null, category?: string | null): Promise<string> {
+/**
+ * Atomically increment the per-project/year/category sequence and return
+ * the next invoice number.  Uses PostgreSQL "INSERT … ON CONFLICT DO UPDATE"
+ * so two concurrent requests can never receive the same number — even if they
+ * arrive within the same millisecond.
+ */
+async function generateInternalNumber(
+  year: number,
+  projectId?: number | null,
+  category?: string | null,
+  tx?: typeof db,
+): Promise<string> {
   const isSales = !category || category === "sales";
-  const prefix = isSales ? "INV" : "EXP";
-  const conditions = [eq(invoicesTable.year, year)];
-  if (projectId != null) {
-    conditions.push(eq(invoicesTable.projectId, projectId));
-  }
-  conditions.push(isSales ? eq(invoicesTable.category, "sales") : eq(invoicesTable.category, "expenses"));
-  const result = await db
-    .select({ cnt: count() })
-    .from(invoicesTable)
-    .where(and(...conditions));
-  const nextNum = (result[0]?.cnt ?? 0) + 1;
+  const prefix  = isSales ? "INV" : "EXP";
+  const cat     = isSales ? "sales" : "expenses";
+  const pid     = projectId ?? 0; // 0 = no project
+  const runner  = tx ?? db;
+
+  /* Atomic upsert: if the row doesn't exist yet → insert with last_num=1,
+     otherwise increment last_num by 1.  RETURNING gives us the new value. */
+  const result = await runner.execute(sql`
+    INSERT INTO invoice_sequences (project_id, year, category, last_num)
+    VALUES (${pid}, ${year}, ${cat}, 1)
+    ON CONFLICT (project_id, year, category)
+    DO UPDATE SET last_num = invoice_sequences.last_num + 1
+    RETURNING last_num
+  `);
+
+  const nextNum = (result.rows[0] as { last_num: number }).last_num;
+  return `${prefix}-${year}-${String(nextNum).padStart(4, "0")}`;
+}
+
+/**
+ * Peek at what the *next* number would be without actually reserving it.
+ * Used only for the UI preview field — the real number is reserved at save time.
+ */
+async function peekNextNumber(
+  year: number,
+  projectId?: number | null,
+  category?: string | null,
+): Promise<string> {
+  const isSales = !category || category === "sales";
+  const prefix  = isSales ? "INV" : "EXP";
+  const cat     = isSales ? "sales" : "expenses";
+  const pid     = projectId ?? 0;
+
+  const rows = await db
+    .select({ lastNum: invoiceSequencesTable.lastNum })
+    .from(invoiceSequencesTable)
+    .where(
+      and(
+        eq(invoiceSequencesTable.projectId, pid),
+        eq(invoiceSequencesTable.year, year),
+        eq(invoiceSequencesTable.category, cat),
+      )
+    )
+    .limit(1);
+
+  const nextNum = (rows[0]?.lastNum ?? 0) + 1;
   return `${prefix}-${year}-${String(nextNum).padStart(4, "0")}`;
 }
 
@@ -56,7 +102,8 @@ router.get("/next-number", async (req: Request, res: Response): Promise<void> =>
   const year = Number(req.query.year) || new Date().getFullYear();
   const projectId = req.query.projectId ? Number(req.query.projectId) : null;
   const category = (req.query.category as string) || null;
-  const nextNumber = await generateInternalNumber(year, projectId, category);
+  /* peek — does NOT reserve the number; real reservation happens on POST */
+  const nextNumber = await peekNextNumber(year, projectId, category);
   res.json({ nextNumber });
 });
 
@@ -455,46 +502,54 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
   }
 
   const { items, ...invoiceData } = bodyResult.data;
-  const year = invoiceData.year ?? new Date().getFullYear();
+  const year      = invoiceData.year ?? new Date().getFullYear();
   const projectId = invoiceData.projectId ?? null;
-  const internalNumber = await generateInternalNumber(year, projectId, invoiceData.category);
 
-  const [inserted] = await db
-    .insert(invoicesTable)
-    .values({
-      projectId,
-      internalNumber,
-      supplier: invoiceData.supplier,
-      trn: invoiceData.trn ?? null,
-      invoiceNumber: invoiceData.invoiceNumber ?? null,
-      date: invoiceData.date ?? null,
-      total: String(invoiceData.total),
-      vat: String(invoiceData.vat),
-      currency: invoiceData.currency ?? "AED",
-      type: invoiceData.type as "shop" | "itemized",
-      year,
-      category: invoiceData.category ?? null,
-      subcategory: invoiceData.subcategory ?? null,
-      confidenceScore: invoiceData.confidenceScore != null ? String(invoiceData.confidenceScore) : null,
-    })
-    .returning();
+  /* ── All three steps run inside a single atomic transaction:
+       1. Reserve the next sequence number (atomic upsert)
+       2. Insert the invoice row
+       3. Insert invoice line-items (if any)
+     If any step fails the whole transaction rolls back and the
+     sequence number is NOT consumed — no gaps, no duplicates. ── */
+  const inserted = await db.transaction(async (tx) => {
+    const internalNumber = await generateInternalNumber(year, projectId, invoiceData.category, tx);
 
-  if (!inserted) {
-    res.status(500).json({ error: "Failed to create invoice" });
-    return;
-  }
+    const [row] = await tx
+      .insert(invoicesTable)
+      .values({
+        projectId,
+        internalNumber,
+        supplier:        invoiceData.supplier,
+        trn:             invoiceData.trn ?? null,
+        invoiceNumber:   invoiceData.invoiceNumber ?? null,
+        date:            invoiceData.date ?? null,
+        total:           String(invoiceData.total),
+        vat:             String(invoiceData.vat),
+        currency:        invoiceData.currency ?? "AED",
+        type:            invoiceData.type as "shop" | "itemized",
+        year,
+        category:        invoiceData.category ?? null,
+        subcategory:     invoiceData.subcategory ?? null,
+        confidenceScore: invoiceData.confidenceScore != null ? String(invoiceData.confidenceScore) : null,
+      })
+      .returning();
 
-  if (items && items.length > 0) {
-    await db.insert(invoiceItemsTable).values(
-      items.map((item) => ({
-        invoiceId: inserted.id,
-        itemName: item.itemName,
-        quantity: String(item.quantity),
-        price: String(item.price),
-        vat: String(item.vat),
-      }))
-    );
-  }
+    if (!row) throw new Error("Insert returned no row");
+
+    if (items && items.length > 0) {
+      await tx.insert(invoiceItemsTable).values(
+        items.map((item) => ({
+          invoiceId: row.id,
+          itemName:  item.itemName,
+          quantity:  String(item.quantity),
+          price:     String(item.price),
+          vat:       String(item.vat),
+        }))
+      );
+    }
+
+    return row;
+  });
 
   res.status(201).json(formatInvoice(inserted));
 });
