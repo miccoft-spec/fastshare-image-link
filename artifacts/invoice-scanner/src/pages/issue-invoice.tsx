@@ -414,17 +414,17 @@ export default function IssueInvoice() {
     if (projectFull.signatureUrl) setSignature(projectFull.signatureUrl);
   }, [projectFull?.id]);
 
-  /* ── Fetch next invoice number for this project+year ── */
+  /* ── Fetch next invoice number for this project+year+category ── */
   const watchedDate = form.watch("invoiceDate");
   useEffect(() => {
     if (!projectId) return;
     const year = new Date(watchedDate || today).getFullYear();
     const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
-    fetch(`${BASE}/api/invoices/next-number?projectId=${projectId}&year=${year}`)
+    fetch(`${BASE}/api/invoices/next-number?projectId=${projectId}&year=${year}&category=${saveCategory}`)
       .then((r) => r.json())
       .then((d) => { if (d.nextNumber) form.setValue("invoiceNumber", d.nextNumber); })
       .catch(() => {});
-  }, [projectId, watchedDate]);
+  }, [projectId, watchedDate, saveCategory]);
 
   /* ── Save invoice to DB ── */
   const handleSaveToDB = async () => {
@@ -512,7 +512,7 @@ export default function IssueInvoice() {
           } else {
             const year = new Date(form.getValues("invoiceDate") || today).getFullYear();
             const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
-            fetch(`${BASE}/api/invoices/next-number?year=${year}`)
+            fetch(`${BASE}/api/invoices/next-number?year=${year}&category=${saveCategory}`)
               .then((r) => r.json())
               .then((d) => { if (d.nextNumber) form.setValue("invoiceNumber", d.nextNumber); })
               .catch(() => {});

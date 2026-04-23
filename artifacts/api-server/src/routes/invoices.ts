@@ -36,23 +36,27 @@ const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
 });
 
-async function generateInternalNumber(year: number, projectId?: number | null): Promise<string> {
+async function generateInternalNumber(year: number, projectId?: number | null, category?: string | null): Promise<string> {
+  const isSales = !category || category === "sales";
+  const prefix = isSales ? "INV" : "EXP";
   const conditions = [eq(invoicesTable.year, year)];
   if (projectId != null) {
     conditions.push(eq(invoicesTable.projectId, projectId));
   }
+  conditions.push(isSales ? eq(invoicesTable.category, "sales") : eq(invoicesTable.category, "expenses"));
   const result = await db
     .select({ cnt: count() })
     .from(invoicesTable)
     .where(and(...conditions));
   const nextNum = (result[0]?.cnt ?? 0) + 1;
-  return `INV-${year}-${String(nextNum).padStart(4, "0")}`;
+  return `${prefix}-${year}-${String(nextNum).padStart(4, "0")}`;
 }
 
 router.get("/next-number", async (req: Request, res: Response): Promise<void> => {
   const year = Number(req.query.year) || new Date().getFullYear();
   const projectId = req.query.projectId ? Number(req.query.projectId) : null;
-  const nextNumber = await generateInternalNumber(year, projectId);
+  const category = (req.query.category as string) || null;
+  const nextNumber = await generateInternalNumber(year, projectId, category);
   res.json({ nextNumber });
 });
 
@@ -453,7 +457,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
   const { items, ...invoiceData } = bodyResult.data;
   const year = invoiceData.year ?? new Date().getFullYear();
   const projectId = invoiceData.projectId ?? null;
-  const internalNumber = await generateInternalNumber(year, projectId);
+  const internalNumber = await generateInternalNumber(year, projectId, invoiceData.category);
 
   const [inserted] = await db
     .insert(invoicesTable)
