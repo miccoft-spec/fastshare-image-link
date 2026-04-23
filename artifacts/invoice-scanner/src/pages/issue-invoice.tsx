@@ -199,10 +199,17 @@ function InvoiceDocument({ v, logo, stamp, signature, totals, lang, docType }: {
           {clientAddr && <div style={{ fontSize: "11px", color: "#64748b" }}>{clientAddr}</div>}
           {v.clientPhone && <div style={{ fontSize: "11px", color: "#64748b" }}>{lbl("phone", lang)}: {v.clientPhone}</div>}
         </div>
-        <div style={{ width: "200px", background: "#2563eb", borderRadius: "8px", padding: "16px", color: "#fff", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
-          <div style={{ fontSize: "10px", fontWeight: "700", opacity: 0.7, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "6px" }}>{lbl("totalDue", lang)}</div>
-          <div style={{ fontSize: "26px", fontWeight: "900" }}>{fmt(totals.total)}</div>
-          <div style={{ fontSize: "12px", opacity: 0.7 }}>{currency}</div>
+        <div style={{ width: "180px", flexShrink: 0, background: "#2563eb", borderRadius: "8px", padding: "14px 12px", color: "#fff", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
+          {lang === "both" ? (
+            <>
+              <div style={{ fontSize: "10px", fontWeight: "700", opacity: 0.8, marginBottom: "1px", direction: "rtl" }}>الإجمالي المستحق</div>
+              <div style={{ fontSize: "9px", opacity: 0.6, marginBottom: "6px" }}>Total Due</div>
+            </>
+          ) : (
+            <div style={{ fontSize: "10px", fontWeight: "700", opacity: 0.7, marginBottom: "6px", textAlign: "center" }}>{lbl("totalDue", lang)}</div>
+          )}
+          <div style={{ fontSize: "24px", fontWeight: "900" }}>{fmt(totals.total)}</div>
+          <div style={{ fontSize: "11px", opacity: 0.7 }}>{currency}</div>
         </div>
       </div>
 
@@ -240,19 +247,24 @@ function InvoiceDocument({ v, logo, stamp, signature, totals, lang, docType }: {
 
       {/* Totals */}
       <div style={{ display: "flex", justifyContent: lang === "en" ? "flex-end" : "flex-start" }}>
-        <div style={{ width: "260px" }}>
+        <div style={{ width: "300px" }}>
           {[
-            [lbl("subtotal", lang), fmt(totals.subtotal) + " " + currency],
-            [lbl("vatAmt", lang), fmt(totals.vat) + " " + currency],
+            [lang === "both" ? "قبل الضريبة / Subtotal" : lbl("subtotal", lang), fmt(totals.subtotal) + " " + currency],
+            [lang === "both" ? "الضريبة / VAT" : lbl("vatAmt", lang), fmt(totals.vat) + " " + currency],
           ].map(([label, val], i) => (
-            <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", color: "#64748b", fontSize: "12px" }}>
-              <span>{label}</span><span style={{ fontFamily: "monospace" }}>{val}</span>
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0", color: "#64748b", fontSize: "11px", gap: "8px" }}>
+              <span style={{ flexShrink: 0 }}>{label}</span>
+              <span style={{ fontFamily: "monospace", flexShrink: 0 }}>{val}</span>
             </div>
           ))}
           <div style={{ height: "1px", background: "#cbd5e1", margin: "6px 0" }} />
-          <div style={{ display: "flex", justifyContent: "space-between", background: "#f1f5f9", borderRadius: "6px", padding: "8px 10px", fontWeight: "700", fontSize: "14px" }}>
-            <span>{lbl("grandTotal", lang)}</span>
-            <span style={{ fontFamily: "monospace", color: "#2563eb" }}>{fmt(totals.total)} {currency}</span>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f1f5f9", borderRadius: "6px", padding: "8px 10px", fontWeight: "700", fontSize: "13px", gap: "8px" }}>
+            <span style={{ flexShrink: 0 }}>
+              {lang === "both" ? (
+                <span>الإجمالي<span style={{ fontWeight: "400", fontSize: "10px", opacity: 0.6, marginRight: "4px" }}> / Grand Total</span></span>
+              ) : lbl("grandTotal", lang)}
+            </span>
+            <span style={{ fontFamily: "monospace", color: "#2563eb", flexShrink: 0 }}>{fmt(totals.total)} {currency}</span>
           </div>
         </div>
       </div>
