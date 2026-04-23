@@ -76,6 +76,7 @@ export const InvoiceSubcategory = {
   fuel: "fuel",
   purchases: "purchases",
   maintenance: "maintenance",
+  electricity: "electricity",
   other_expenses: "other_expenses",
 } as const;
 
@@ -172,6 +173,7 @@ export const CreateInvoiceBodySubcategory = {
   fuel: "fuel",
   purchases: "purchases",
   maintenance: "maintenance",
+  electricity: "electricity",
   other_expenses: "other_expenses",
 } as const;
 
@@ -221,6 +223,7 @@ export const UpdateInvoiceBodySubcategory = {
   fuel: "fuel",
   purchases: "purchases",
   maintenance: "maintenance",
+  electricity: "electricity",
   other_expenses: "other_expenses",
 } as const;
 
@@ -308,6 +311,7 @@ export const ListInvoicesSubcategory = {
   fuel: "fuel",
   purchases: "purchases",
   maintenance: "maintenance",
+  electricity: "electricity",
   other_expenses: "other_expenses",
 } as const;
 

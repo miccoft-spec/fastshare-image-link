@@ -433,13 +433,14 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
 
     // Map Arabic search terms → English enum values
     const subcategoryMap: Record<string, string> = {
-      "بترول": "fuel", "fuel": "fuel",
+      "بترول": "fuel", "وقود": "fuel", "fuel": "fuel",
       "إيجار": "rent", "ايجار": "rent", "rent": "rent",
       "رواتب": "salaries", "salaries": "salaries",
       "مصاريف تشغيلية": "shop_expenses", "تشغيلية": "shop_expenses",
       "مشتريات": "purchases", "purchases": "purchases",
       "صيانة": "maintenance", "maintenance": "maintenance",
       "أصناف": "item", "اصناف": "item", "item": "item",
+      "كهرباء": "electricity", "الكهرباء": "electricity", "electricity": "electricity",
       "مصاريف أخرى": "other_expenses", "أخرى": "other_expenses",
     };
     const categoryMap: Record<string, string> = {

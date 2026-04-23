@@ -788,6 +788,7 @@ export default function IssueInvoice() {
                       { value: "fuel",           label: "⛽ وقود" },
                       { value: "purchases",      label: "🛒 مشتريات عامة" },
                       { value: "maintenance",    label: "🔧 صيانة" },
+                      { value: "electricity",    label: "💡 كهرباء" },
                       { value: "other_expenses", label: "📋 مصاريف أخرى" },
                     ].map((s) => (
                       <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>

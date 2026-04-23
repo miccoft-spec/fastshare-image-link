@@ -16,9 +16,10 @@ import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronUp, BarChart3, ArrowRight } from "lucide-react";
 
 const SUBCATS = [
-  { key: "fuel",           label: "بترول",           icon: "⛽", color: "border-orange-400 bg-orange-50 text-orange-800" },
+  { key: "fuel",           label: "وقود",             icon: "⛽", color: "border-orange-400 bg-orange-50 text-orange-800" },
   { key: "purchases",      label: "مشتريات",          icon: "🛒", color: "border-blue-400 bg-blue-50 text-blue-800" },
   { key: "maintenance",    label: "صيانة",             icon: "🔧", color: "border-slate-400 bg-slate-50 text-slate-800" },
+  { key: "electricity",    label: "كهرباء",            icon: "💡", color: "border-yellow-400 bg-yellow-50 text-yellow-800" },
   { key: "other_expenses", label: "مصاريف أخرى",      icon: "📋", color: "border-purple-400 bg-purple-50 text-purple-800" },
   { key: "shop_expenses",  label: "مصاريف تشغيلية",   icon: "📋", color: "border-purple-400 bg-purple-50 text-purple-800" },
   { key: "rent",           label: "إيجار",             icon: "🏢", color: "border-emerald-400 bg-emerald-50 text-emerald-800" },
