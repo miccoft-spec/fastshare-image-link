@@ -88,16 +88,15 @@ export default function ProjectDetail() {
   // ── Batch processing ─────────────────────────────────────────────────────
   const processFiles = useCallback((files: File[]) => {
     const valid = files
-      .filter((f) => f.type !== "application/pdf" && f.type.startsWith("image/"))
+      .filter((f) => f.type.startsWith("image/") || f.type === "application/pdf")
       .slice(0, 50);
-    const hasPdf = files.some((f) => f.type === "application/pdf");
 
-    if (valid.length === 0 && !hasPdf) {
-      toast({ title: "لا توجد صور صالحة", description: "يجب أن تكون الملفات صوراً (PNG, JPG, WebP)", variant: "destructive" });
+    if (valid.length === 0) {
+      toast({ title: "لا توجد ملفات صالحة", description: "يجب أن تكون الملفات صوراً (PNG, JPG, WebP) أو ملفات PDF.", variant: "destructive" });
       return;
     }
-    // If only one non-PDF image, use original single flow
-    if (valid.length === 1 && !hasPdf) {
+    // Single file → use the regular single-analyze flow
+    if (valid.length === 1) {
       processFile(valid[0]);
       return;
     }
@@ -132,7 +131,15 @@ export default function ProjectDetail() {
         setBatchItems((prev) => prev.map((it, idx) => idx === i ? { ...it, status: "saving" } : it));
 
         // Step 2: Save to DB with user-chosen category
-        const year = analyzed.year ?? new Date().getFullYear();
+        const extractBatchYear = (dateStr: string | null | undefined): number => {
+          if (!dateStr) return new Date().getFullYear();
+          const isoMatch = dateStr.match(/^(\d{4})-/);
+          if (isoMatch) return parseInt(isoMatch[1], 10);
+          const anyMatch = dateStr.match(/\b(20\d{2}|19\d{2})\b/);
+          if (anyMatch) return parseInt(anyMatch[1], 10);
+          return new Date().getFullYear();
+        };
+        const year = extractBatchYear(analyzed.date);
         const saved = await new Promise<{ internalNumber: string }>((resolve, reject) => {
           createMutation.mutate(
             {
@@ -189,13 +196,11 @@ export default function ProjectDetail() {
     e.preventDefault();
     setIsDragging(false);
     const files = Array.from(e.dataTransfer.files);
-    if (files.length > 1) processFiles(files);
-    else if (files[0]) processFile(files[0]);
-  }, [processFile, processFiles]);
+    if (files.length) processFiles(files);
+  }, [processFiles]);
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
-    if (files.length > 1) processFiles(files);
-    else if (files[0]) processFile(files[0]);
+    if (files.length) processFiles(files);
     e.target.value = ""; // reset so same files can be re-selected
   };
 
@@ -349,7 +354,7 @@ export default function ProjectDetail() {
                   type="file"
                   ref={fileInputRef}
                   className="hidden"
-                  accept="image/*"
+                  accept="image/*,application/pdf"
                   multiple
                   onChange={handleFileChange}
                 />
@@ -378,7 +383,7 @@ export default function ProjectDetail() {
                         <Images className="h-3 w-3" />صور متعددة: تصنيف يدوي
                       </Badge>
                     </div>
-                    <p className="text-xs text-slate-500">PNG • JPG • WebP (حتى 50 صور)</p>
+                    <p className="text-xs text-slate-500">PNG • JPG • WebP • PDF (حتى 50 ملف)</p>
                   </div>
                 )}
               </div>

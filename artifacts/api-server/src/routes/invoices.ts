@@ -2,6 +2,8 @@ import { Router, Request, Response } from "express";
 import multer from "multer";
 import OpenAI from "openai";
 import fs from "fs";
+import path from "path";
+import { execSync } from "child_process";
 import { db, invoicesTable, invoiceItemsTable } from "@workspace/db";
 import { eq, desc, sql, count, sum, and, or, inArray } from "drizzle-orm";
 import {
@@ -61,13 +63,41 @@ router.post("/analyze", upload.single("file"), async (req: Request, res: Respons
   }
 
   const filePath = req.file.path;
-  const mimeType = req.file.mimetype;
+  let mimeType = req.file.mimetype;
+
+  const extraCleanup: string[] = [];
 
   try {
     let imageBase64: string | null = null;
-    let isPdf = mimeType === "application/pdf";
 
-    if (!isPdf) {
+    if (mimeType === "application/pdf") {
+      /* Convert first page of PDF to PNG using pdftoppm */
+      const pngPrefix = filePath + "_pg";
+      try {
+        execSync(`pdftoppm -r 200 -png -f 1 -l 1 "${filePath}" "${pngPrefix}"`, { timeout: 30000 });
+        /* pdftoppm names output: prefix-1.png or prefix-01.png */
+        const dir = path.dirname(pngPrefix);
+        const base = path.basename(pngPrefix);
+        const pngFile = fs.readdirSync(dir).find((f) => f.startsWith(base) && f.endsWith(".png"));
+        if (pngFile) {
+          const pngPath = path.join(dir, pngFile);
+          extraCleanup.push(pngPath);
+          imageBase64 = fs.readFileSync(pngPath).toString("base64");
+          mimeType = "image/png";
+        }
+      } catch (pdfErr) {
+        req.log.warn({ pdfErr }, "pdftoppm failed, trying ImageMagick convert");
+        try {
+          const imgPath = filePath + "_converted.png";
+          extraCleanup.push(imgPath);
+          execSync(`convert -density 200 "${filePath}[0]" -quality 90 "${imgPath}"`, { timeout: 30000 });
+          imageBase64 = fs.readFileSync(imgPath).toString("base64");
+          mimeType = "image/png";
+        } catch {
+          /* both tools failed – fall through with imageBase64 = null */
+        }
+      }
+    } else {
       const fileBuffer = fs.readFileSync(filePath);
       imageBase64 = fileBuffer.toString("base64");
     }
@@ -163,28 +193,11 @@ Return ONLY this JSON, nothing else:
         },
       ];
     } else {
+      /* PDF conversion failed – ask AI to return empty result */
       messages = [
         {
           role: "user",
-          content: `${EXTRACTION_PROMPT}
-
-NOTE: This is a PDF file. Direct image analysis is not possible for PDFs in this context.
-Return this JSON indicating the limitation:
-{
-  "supplier": "Unknown (PDF Upload)",
-  "trn": null,
-  "invoiceNumber": null,
-  "date": null,
-  "total": 0,
-  "vat": 0,
-  "currency": "AED",
-  "type": "shop",
-  "items": [],
-  "confidenceScore": 5,
-  "vatRate": null,
-  "validationNotes": ["PDF files cannot be analyzed directly. Please convert to an image (JPG/PNG) for accurate OCR extraction."],
-  "rawText": "PDF file - image analysis not available"
-}`,
+          content: `${EXTRACTION_PROMPT}\n\nNOTE: The file could not be read as an image. Return this JSON:\n{"supplier":"Unknown","trn":null,"invoiceNumber":null,"date":null,"total":0,"vat":0,"currency":"AED","type":"shop","items":[],"confidenceScore":0,"vatRate":null,"validationNotes":["Could not read the file — please upload a clear image (JPG/PNG)"],"rawText":""}`,
         },
       ];
     }
@@ -266,9 +279,8 @@ Return this JSON indicating the limitation:
 
     res.json(result);
   } finally {
-    try {
-      fs.unlinkSync(filePath);
-    } catch {
+    for (const f of [filePath, ...extraCleanup]) {
+      try { fs.unlinkSync(f); } catch { /* ignore */ }
     }
   }
 });

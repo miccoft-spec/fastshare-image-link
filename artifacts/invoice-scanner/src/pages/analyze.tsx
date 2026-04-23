@@ -123,9 +123,15 @@ export default function Analyze() {
 
   useEffect(() => {
     if (analyzedData) {
-      const yearStr = analyzedData.date
-        ? analyzedData.date.substring(0, 4)
-        : new Date().getFullYear().toString();
+      /* Robust year extraction — handles YYYY-MM-DD and other formats */
+      const extractYear = (dateStr: string | null): number => {
+        if (!dateStr) return new Date().getFullYear();
+        const isoMatch = dateStr.match(/^(\d{4})-/);
+        if (isoMatch) return parseInt(isoMatch[1], 10);
+        const anyYearMatch = dateStr.match(/\b(20\d{2}|19\d{2})\b/);
+        if (anyYearMatch) return parseInt(anyYearMatch[1], 10);
+        return new Date().getFullYear();
+      };
       form.reset({
         supplier: analyzedData.supplier || "",
         trn: analyzedData.trn || "",
@@ -135,7 +141,7 @@ export default function Analyze() {
         vat: analyzedData.vat || 0,
         currency: analyzedData.currency || "AED",
         type: analyzedData.type as CreateInvoiceBodyType,
-        year: parseInt(yearStr, 10) || new Date().getFullYear(),
+        year: extractYear(analyzedData.date),
         category: null,
         subcategory: null,
         items: analyzedData.items || [],
