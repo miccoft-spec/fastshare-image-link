@@ -25,10 +25,12 @@ import {
 import {
   ArrowLeft, Users, Plus, Pencil, Trash2, Loader2, UserCheck, UserX,
   Wallet, TrendingDown, TrendingUp, HandCoins, ChevronRight, Calendar,
-  Download, DollarSign, ReceiptText,
+  Download, DollarSign, ReceiptText, FileText,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import * as XLSX from "xlsx";
+import jsPDF from "jspdf";
+import html2canvas from "html2canvas";
 
 const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 const CURRENCIES = ["AED", "USD", "EUR", "SAR", "KWD"];
@@ -73,6 +75,8 @@ export default function Employees() {
   const [selectedEmpId, setSelectedEmpId] = useState<number | null>(null);
   const [yearFilter, setYearFilter] = useState<string>(String(CURRENT_YEAR));
   const [monthFilter, setMonthFilter] = useState<string>("all");
+
+  const [pdfLoading, setPdfLoading] = useState(false);
 
   // Dialogs
   const [showAddEmp, setShowAddEmp]     = useState(false);
@@ -229,6 +233,146 @@ export default function Employees() {
       updateTxMut.mutate({ id: editTx.id, body });
     } else {
       createTxMut.mutate(body);
+    }
+  };
+
+  const handlePdfExport = async () => {
+    if (!selectedEmp || !txs) return;
+    setPdfLoading(true);
+    try {
+      const periodLabel = monthFilter !== "all"
+        ? `${MONTHS[parseInt(monthFilter) - 1]} ${yearFilter !== "all" ? yearFilter : ""}`
+        : yearFilter !== "all" ? yearFilter : "كل الفترات";
+
+      const fmtN = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      const container = document.createElement("div");
+      container.style.cssText = "position:fixed;left:-9999px;top:0;width:794px;font-family:'Segoe UI',Tahoma,Arial,sans-serif;direction:rtl;background:#fff;padding:0;";
+      document.body.appendChild(container);
+
+      const typeLabel: Record<string, string> = { salary: "راتب", advance: "سلفة", deduction: "حسم", payment: "دفعة" };
+      const typeColor: Record<string, string> = { salary: "#059669", advance: "#d97706", deduction: "#dc2626", payment: "#7c3aed" };
+
+      const txRows = txs.map((tx) => `
+        <tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:8px 10px;font-size:12px;color:#64748b;">${tx.date ?? "—"}</td>
+          <td style="padding:8px 10px;font-size:12px;">
+            <span style="color:${typeColor[tx.type] ?? "#334155"};font-weight:600;">${typeLabel[tx.type] ?? tx.type}</span>
+          </td>
+          <td style="padding:8px 10px;font-size:12px;color:#334155;">${tx.description ?? "—"}</td>
+          <td style="padding:8px 10px;font-size:12px;color:#64748b;">${tx.month ? MONTHS[tx.month - 1] : "—"} ${tx.year ?? ""}</td>
+          <td style="padding:8px 10px;font-size:13px;font-weight:700;text-align:left;color:${["advance","deduction"].includes(tx.type) ? "#dc2626" : "#059669"};" dir="ltr">
+            ${["advance","deduction"].includes(tx.type) ? "-" : "+"}${fmtN(Number(tx.amount))} ${selectedEmp.currency}
+          </td>
+        </tr>
+      `).join("");
+
+      container.innerHTML = `
+        <div style="background:#fff;min-height:1122px;">
+          <!-- Header -->
+          <div style="background:linear-gradient(135deg,#7c3aed,#4f46e5);padding:32px 40px;color:#fff;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+              <div>
+                <div style="font-size:22px;font-weight:800;margin-bottom:4px;">${project?.name ?? "الشركة"}</div>
+                <div style="font-size:13px;opacity:0.85;">كشف رواتب الموظفين</div>
+              </div>
+              <div style="text-align:left;font-size:12px;opacity:0.85;">
+                <div>تاريخ الإصدار</div>
+                <div style="font-weight:700;font-size:14px;">${new Date().toLocaleDateString("ar-SA")}</div>
+              </div>
+            </div>
+          </div>
+
+          <div style="padding:32px 40px;">
+            <!-- Employee Info -->
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:20px;margin-bottom:24px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+                <div>
+                  <div style="font-size:18px;font-weight:800;color:#1e293b;">${selectedEmp.name}</div>
+                  <div style="font-size:13px;color:#64748b;margin-top:2px;">${selectedEmp.position ?? ""}</div>
+                  <div style="font-size:12px;color:#94a3b8;margin-top:4px;">
+                    الراتب الأساسي: <strong dir="ltr">${fmtN(Number(selectedEmp.baseSalary))} ${selectedEmp.currency}</strong>
+                    ${selectedEmp.joinDate ? ` | تاريخ الالتحاق: ${selectedEmp.joinDate}` : ""}
+                  </div>
+                </div>
+                <div style="background:#7c3aed;color:#fff;padding:8px 18px;border-radius:8px;font-size:13px;font-weight:600;">
+                  ${periodLabel}
+                </div>
+              </div>
+            </div>
+
+            <!-- Summary Cards -->
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px;">
+              ${[
+                { label: "إجمالي الرواتب",  val: summary?.totalSalary  ?? 0, color: "#059669", bg: "#f0fdf4" },
+                { label: "إجمالي السلف",     val: summary?.totalAdvance ?? 0, color: "#d97706", bg: "#fffbeb" },
+                { label: "إجمالي الحسومات", val: summary?.totalDeduct  ?? 0, color: "#dc2626", bg: "#fef2f2" },
+                { label: "الرصيد المستحق",   val: summary?.balance      ?? 0, color: (summary?.balance ?? 0) >= 0 ? "#7c3aed" : "#dc2626", bg: "#faf5ff" },
+              ].map(({ label, val, color, bg }) => `
+                <div style="background:${bg};border:1px solid ${color}22;border-radius:10px;padding:14px;text-align:center;">
+                  <div style="font-size:11px;color:#64748b;margin-bottom:4px;">${label}</div>
+                  <div style="font-size:14px;font-weight:800;color:${color};" dir="ltr">${fmtN(val)} ${selectedEmp.currency}</div>
+                </div>
+              `).join("")}
+            </div>
+
+            <!-- Transactions Table -->
+            <div style="font-size:14px;font-weight:700;color:#1e293b;margin-bottom:10px;border-right:3px solid #7c3aed;padding-right:10px;">
+              تفصيل الحركات (${txs.length} حركة)
+            </div>
+            <table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+              <thead>
+                <tr style="background:#f8fafc;">
+                  <th style="padding:10px;font-size:12px;color:#64748b;text-align:right;font-weight:600;border-bottom:2px solid #e2e8f0;">التاريخ</th>
+                  <th style="padding:10px;font-size:12px;color:#64748b;text-align:right;font-weight:600;border-bottom:2px solid #e2e8f0;">النوع</th>
+                  <th style="padding:10px;font-size:12px;color:#64748b;text-align:right;font-weight:600;border-bottom:2px solid #e2e8f0;">الوصف</th>
+                  <th style="padding:10px;font-size:12px;color:#64748b;text-align:right;font-weight:600;border-bottom:2px solid #e2e8f0;">الفترة</th>
+                  <th style="padding:10px;font-size:12px;color:#64748b;text-align:left;font-weight:600;border-bottom:2px solid #e2e8f0;">المبلغ</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${txRows.length > 0 ? txRows : `<tr><td colspan="5" style="text-align:center;padding:24px;color:#94a3b8;font-size:13px;">لا توجد حركات للفترة المحددة</td></tr>`}
+              </tbody>
+            </table>
+
+            <!-- Footer -->
+            <div style="margin-top:32px;padding-top:16px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;">
+              <div style="font-size:11px;color:#94a3b8;">الطريق الذهبي للمحاسبة والضريبة</div>
+              <div style="font-size:11px;color:#94a3b8;">تم الإصدار بتاريخ ${new Date().toLocaleDateString("ar-SA")}</div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const canvas = await html2canvas(container, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
+      document.body.removeChild(container);
+
+      const imgData = canvas.toDataURL("image/png");
+      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const imgW  = pageW;
+      const imgH  = (canvas.height * imgW) / canvas.width;
+
+      let srcY = 0;
+      const pageImgH = (pageH * canvas.width) / imgW;
+      while (srcY < canvas.height) {
+        const sliceH = Math.min(pageImgH, canvas.height - srcY);
+        const sliceCanvas = document.createElement("canvas");
+        sliceCanvas.width  = canvas.width;
+        sliceCanvas.height = sliceH;
+        const ctx = sliceCanvas.getContext("2d")!;
+        ctx.drawImage(canvas, 0, srcY, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+        if (srcY > 0) pdf.addPage();
+        pdf.addImage(sliceCanvas.toDataURL("image/png"), "PNG", 0, 0, imgW, (sliceH * imgW) / canvas.width);
+        srcY += pageImgH;
+      }
+      pdf.save(`كشف_${selectedEmp.name}_${periodLabel}.pdf`);
+      toast({ title: "✓ تم تصدير PDF", description: `كشف_${selectedEmp.name}.pdf` });
+    } catch (e) {
+      toast({ title: "فشل تصدير PDF", variant: "destructive" });
+    } finally {
+      setPdfLoading(false);
     }
   };
 
@@ -390,7 +534,11 @@ export default function Employees() {
                 </Select>
                 <div className="flex-1" />
                 <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={handleExport}>
-                  <Download className="h-3.5 w-3.5" />تصدير
+                  <Download className="h-3.5 w-3.5" />Excel
+                </Button>
+                <Button size="sm" variant="outline" className="h-8 gap-1.5 border-violet-300 text-violet-700 hover:bg-violet-50" onClick={handlePdfExport} disabled={pdfLoading}>
+                  {pdfLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+                  PDF
                 </Button>
                 <Button size="sm" onClick={() => setShowAddTx(true)} className="h-8 gap-1.5 bg-violet-600 hover:bg-violet-700 text-white">
                   <Plus className="h-3.5 w-3.5" />إضافة حركة
