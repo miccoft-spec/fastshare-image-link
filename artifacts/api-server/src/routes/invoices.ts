@@ -502,7 +502,7 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
       .select()
       .from(invoicesTable)
       .where(whereClause)
-      .orderBy(asc(invoicesTable.internalNumber))
+      .orderBy(asc(sql`CAST(SUBSTRING(${invoicesTable.internalNumber} FROM '[0-9]+$') AS INTEGER)`))
       .limit(limit)
       .offset(offset),
     db.select({ cnt: count() }).from(invoicesTable).where(whereClause),
