@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { Receipt, DollarSign, ListPlus, ArrowLeft, TrendingDown, TrendingUp, CalendarDays } from "lucide-react";
+import { Receipt, DollarSign, ArrowLeft, TrendingDown, TrendingUp, CalendarDays, ShoppingCart, BadgePercent } from "lucide-react";
 
 const COLORS = ['hsl(var(--primary))', 'hsl(var(--chart-3))', 'hsl(var(--chart-4))', 'hsl(var(--chart-5))'];
 const CURRENT_YEAR = new Date().getFullYear();
@@ -114,23 +114,92 @@ export default function Dashboard({ projectId }: DashboardProps = {}) {
         </Select>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
+      {/* KPI Cards — Row 1: Sales */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {/* Sales (taxable) */}
+        <Card className="border-emerald-200">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">إجمالي المصاريف</CardTitle>
-            <DollarSign className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-medium text-emerald-800">المبيعات (بضريبة)</CardTitle>
+            <TrendingUp className="h-4 w-4 text-emerald-600" />
           </CardHeader>
           <CardContent>
             {isLoading ? <Skeleton className="h-8 w-24" /> : (
-              <div className="text-2xl font-bold" data-testid="stat-total-amount">
-                {stats?.totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AED
+              <div className="text-2xl font-bold text-emerald-700" data-testid="stat-sales-amount" dir="ltr">
+                {(stats?.salesAmount ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AED
               </div>
             )}
-            <p className="text-xs text-muted-foreground mt-1">إجمالي قيمة الفواتير</p>
+            <p className="text-xs text-muted-foreground mt-1">{stats?.salesCount ?? 0} فاتورة مبيعات</p>
           </CardContent>
         </Card>
 
+        {/* Sales zero-VAT */}
+        <Card className="border-sky-200 bg-sky-50/30">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-sky-800">مبيعات صفر ضريبة</CardTitle>
+            <BadgePercent className="h-4 w-4 text-sky-600" />
+          </CardHeader>
+          <CardContent>
+            {isLoading ? <Skeleton className="h-8 w-24" /> : (
+              <div className="text-2xl font-bold text-sky-700" data-testid="stat-sales-zero-amount" dir="ltr">
+                {(stats?.salesZeroAmount ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AED
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground mt-1">{stats?.salesZeroCount ?? 0} فاتورة — VAT 0%</p>
+          </CardContent>
+        </Card>
+
+        {/* VAT */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">ضريبة القيمة المضافة</CardTitle>
+            <DollarSign className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            {isLoading ? <Skeleton className="h-8 w-20" /> : (
+              <div className="text-2xl font-bold" data-testid="stat-total-vat" dir="ltr">
+                {(stats?.totalVat ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AED
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground mt-1">صافي الضريبة (مبيعات − مصاريف)</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* KPI Cards — Row 2: Expenses */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {/* Expenses (taxable) */}
+        <Card className="border-orange-200">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-orange-800">المصاريف (بضريبة)</CardTitle>
+            <TrendingDown className="h-4 w-4 text-orange-600" />
+          </CardHeader>
+          <CardContent>
+            {isLoading ? <Skeleton className="h-8 w-24" /> : (
+              <div className="text-2xl font-bold text-orange-700" data-testid="stat-expenses-amount" dir="ltr">
+                {(stats?.expensesAmount ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AED
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground mt-1">{stats?.expensesCount ?? 0} فاتورة مصاريف</p>
+          </CardContent>
+        </Card>
+
+        {/* Expenses zero-VAT */}
+        <Card className="border-slate-300 bg-slate-50/40">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-slate-700">مصاريف صفر ضريبة</CardTitle>
+            <ShoppingCart className="h-4 w-4 text-slate-500" />
+          </CardHeader>
+          <CardContent>
+            {isLoading ? <Skeleton className="h-8 w-24" /> : (
+              <div className="text-2xl font-bold text-slate-700" data-testid="stat-expenses-zero-amount" dir="ltr">
+                {(stats?.expensesZeroAmount ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AED
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground mt-1">{stats?.expensesZeroCount ?? 0} فاتورة — VAT 0%</p>
+          </CardContent>
+        </Card>
+
+        {/* Invoice count */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">عدد الفواتير</CardTitle>
@@ -147,36 +216,6 @@ export default function Dashboard({ projectId }: DashboardProps = {}) {
               {" · "}
               <span className="text-emerald-600">{stats?.itemizedInvoices} مفصّلة</span>
             </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">ضريبة القيمة المضافة</CardTitle>
-            <TrendingDown className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            {isLoading ? <Skeleton className="h-8 w-20" /> : (
-              <div className="text-2xl font-bold" data-testid="stat-total-vat">
-                {stats?.totalVat.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AED
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground mt-1">إجمالي الضريبة المدفوعة</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">نسبة المفصّلة</CardTitle>
-            <ListPlus className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            {isLoading ? <Skeleton className="h-8 w-16" /> : (
-              <div className="text-2xl font-bold">
-                {stats?.totalInvoices ? Math.round((stats.itemizedInvoices / stats.totalInvoices) * 100) : 0}%
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground mt-1">فواتير بتفاصيل كاملة</p>
           </CardContent>
         </Card>
       </div>

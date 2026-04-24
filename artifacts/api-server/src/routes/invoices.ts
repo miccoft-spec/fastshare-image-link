@@ -388,6 +388,14 @@ router.get("/stats", async (req: Request, res: Response): Promise<void> => {
       itemizedInvoices: sql<number>`count(*) filter (where ${invoicesTable.type} = 'itemized')`,
       totalAmount: sum(invoicesTable.total),
       totalVat: sum(invoicesTable.vat),
+      salesCount: sql<number>`count(*) filter (where ${invoicesTable.category} = 'sales')`,
+      salesAmount: sql<number>`coalesce(sum(${invoicesTable.total}) filter (where ${invoicesTable.category} = 'sales'), 0)`,
+      salesZeroCount: sql<number>`count(*) filter (where ${invoicesTable.category} = 'sales' and coalesce(${invoicesTable.vat}, 0) = 0)`,
+      salesZeroAmount: sql<number>`coalesce(sum(${invoicesTable.total}) filter (where ${invoicesTable.category} = 'sales' and coalesce(${invoicesTable.vat}, 0) = 0), 0)`,
+      expensesCount: sql<number>`count(*) filter (where ${invoicesTable.category} = 'expenses')`,
+      expensesAmount: sql<number>`coalesce(sum(${invoicesTable.total}) filter (where ${invoicesTable.category} = 'expenses'), 0)`,
+      expensesZeroCount: sql<number>`count(*) filter (where ${invoicesTable.category} = 'expenses' and coalesce(${invoicesTable.vat}, 0) = 0)`,
+      expensesZeroAmount: sql<number>`coalesce(sum(${invoicesTable.total}) filter (where ${invoicesTable.category} = 'expenses' and coalesce(${invoicesTable.vat}, 0) = 0), 0)`,
     })
     .from(invoicesTable)
     .where(whereClause);
@@ -422,6 +430,14 @@ router.get("/stats", async (req: Request, res: Response): Promise<void> => {
     itemizedInvoices: Number(totals?.itemizedInvoices ?? 0),
     totalAmount: Number(totals?.totalAmount ?? 0),
     totalVat: Number(totals?.totalVat ?? 0),
+    salesCount: Number(totals?.salesCount ?? 0),
+    salesAmount: Number(totals?.salesAmount ?? 0),
+    salesZeroCount: Number(totals?.salesZeroCount ?? 0),
+    salesZeroAmount: Number(totals?.salesZeroAmount ?? 0),
+    expensesCount: Number(totals?.expensesCount ?? 0),
+    expensesAmount: Number(totals?.expensesAmount ?? 0),
+    expensesZeroCount: Number(totals?.expensesZeroCount ?? 0),
+    expensesZeroAmount: Number(totals?.expensesZeroAmount ?? 0),
     byYear: byYearRows.map((r) => ({
       year: r.year,
       count: Number(r.cnt),

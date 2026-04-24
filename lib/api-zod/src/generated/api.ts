@@ -231,6 +231,14 @@ export const GetInvoiceStatsResponse = zod.object({
   itemizedInvoices: zod.number(),
   totalAmount: zod.number(),
   totalVat: zod.number(),
+  salesCount: zod.number(),
+  salesAmount: zod.number(),
+  salesZeroCount: zod.number(),
+  salesZeroAmount: zod.number(),
+  expensesCount: zod.number(),
+  expensesAmount: zod.number(),
+  expensesZeroCount: zod.number(),
+  expensesZeroAmount: zod.number(),
   byYear: zod.array(
     zod.object({
       year: zod.number(),

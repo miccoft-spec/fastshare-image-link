@@ -269,6 +269,14 @@ export interface InvoiceStats {
   itemizedInvoices: number;
   totalAmount: number;
   totalVat: number;
+  salesCount: number;
+  salesAmount: number;
+  salesZeroCount: number;
+  salesZeroAmount: number;
+  expensesCount: number;
+  expensesAmount: number;
+  expensesZeroCount: number;
+  expensesZeroAmount: number;
   byYear: InvoiceStatsByYearItem[];
   byEntryDate: InvoiceStatsByEntryDateItem[];
 }
