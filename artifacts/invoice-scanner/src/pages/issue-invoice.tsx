@@ -22,7 +22,7 @@ import {
   TextRun, HeadingLevel, AlignmentType, WidthType, BorderStyle, ShadingType,
 } from "docx";
 import { useGetProject, useCreateInvoice, useListProjects, getListProjectsQueryKey, getListInvoicesQueryKey } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 
 /* ─── Types ─── */
 type Lang = "ar" | "en" | "both";
@@ -574,6 +574,27 @@ export default function IssueInvoice() {
   const stampInputRef = useRef<HTMLInputElement>(null);
   const signatureInputRef = useRef<HTMLInputElement>(null);
   const [selectedClientProjectId, setSelectedClientProjectId] = useState<number | null>(null);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
+
+  const BASE_URL = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
+
+  type Customer = {
+    id: number; projectId: number; nameAr: string; nameEn?: string;
+    trn?: string; address?: string; addressEn?: string; phone?: string; email?: string;
+  };
+
+  const { data: customersData } = useQuery<{ customers: Customer[] }>({
+    queryKey: ["customers", projectId],
+    queryFn: async () => {
+      if (!projectId) return { customers: [] };
+      const r = await fetch(`${BASE_URL}/api/customers?projectId=${projectId}`);
+      if (!r.ok) return { customers: [] };
+      return r.json();
+    },
+    enabled: !!projectId,
+  });
+  const projectCustomers = customersData?.customers ?? [];
+
   const createInvoiceMutation = useCreateInvoice();
 
   /* ── Load project data for pre-fill ── */
@@ -716,12 +737,41 @@ export default function IssueInvoice() {
             toast({ title: "✓ تم حفظ الفاتورة", description: `رقم الفاتورة: ${inv.internalNumber}` });
           }
 
+          /* ── Auto-save customer to project customers list ── */
+          if (saveCategory === "sales" && projectId) {
+            const cv = form.getValues();
+            const clientNameVal = cv.clientName?.trim() || cv.clientNameEn?.trim();
+            if (clientNameVal && !selectedCustomerId) {
+              try {
+                const newCust = await fetch(`${BASE_URL}/api/customers`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    projectId,
+                    nameAr: cv.clientName?.trim() || clientNameVal,
+                    nameEn: cv.clientNameEn?.trim() || null,
+                    trn: cv.clientTrn?.trim() || null,
+                    address: cv.clientAddress?.trim() || null,
+                    addressEn: cv.clientAddressEn?.trim() || null,
+                    phone: cv.clientPhone?.trim() || null,
+                  }),
+                });
+                if (newCust.ok) {
+                  const saved = await newCust.json();
+                  setSelectedCustomerId(saved.id);
+                  queryClient.invalidateQueries({ queryKey: ["customers", projectId] });
+                }
+              } catch {
+                // silent — customer save failure doesn't block invoice flow
+              }
+            }
+          }
+
           if (projectId) {
             setLocation(`/projects/${projectId}/invoices`);
           } else {
             const year = new Date(form.getValues("invoiceDate") || today).getFullYear();
-            const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
-            fetch(`${BASE}/api/invoices/next-number?year=${year}&category=${saveCategory}`)
+            fetch(`${BASE_URL}/api/invoices/next-number?year=${year}&category=${saveCategory}`)
               .then((r) => r.json())
               .then((d) => { if (d.nextNumber) form.setValue("invoiceNumber", d.nextNumber); })
               .catch(() => {});
@@ -1243,6 +1293,57 @@ export default function IssueInvoice() {
                 <CardTitle className="text-sm font-semibold">بيانات العميل / المورد — Client / Supplier</CardTitle>
               </CardHeader>
               <CardContent>
+                {/* ── Customer selector (from project customers list) ── */}
+                {projectId && projectCustomers.length > 0 && saveCategory === "sales" && (
+                  <div className="mb-3 space-y-1.5 p-3 rounded-lg border border-emerald-200 bg-emerald-50/60">
+                    <Label className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5">
+                      <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                      اختر من عملاء الشركة
+                    </Label>
+                    <Select
+                      value={selectedCustomerId ? String(selectedCustomerId) : "__none__"}
+                      onValueChange={(val) => {
+                        if (val === "__none__") {
+                          setSelectedCustomerId(null);
+                          form.setValue("clientName", "");
+                          form.setValue("clientNameEn", "");
+                          form.setValue("clientTrn", "");
+                          form.setValue("clientPhone", "");
+                          form.setValue("clientAddress", "");
+                          form.setValue("clientAddressEn", "");
+                          return;
+                        }
+                        const cust = projectCustomers.find((c) => String(c.id) === val);
+                        if (!cust) return;
+                        setSelectedCustomerId(cust.id);
+                        form.setValue("clientName", cust.nameAr || "");
+                        form.setValue("clientNameEn", cust.nameEn || "");
+                        form.setValue("clientTrn", cust.trn || "");
+                        form.setValue("clientPhone", cust.phone || "");
+                        form.setValue("clientAddress", cust.address || "");
+                        form.setValue("clientAddressEn", cust.addressEn || "");
+                      }}
+                    >
+                      <SelectTrigger className="h-9 text-sm border-emerald-300 bg-white focus:ring-emerald-400">
+                        <SelectValue placeholder="اختر عميلاً من القائمة المحفوظة..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">— عميل جديد —</SelectItem>
+                        {projectCustomers.map((c) => (
+                          <SelectItem key={c.id} value={String(c.id)}>
+                            {c.nameAr}{c.nameEn ? ` / ${c.nameEn}` : ""}{c.trn ? ` — ${c.trn}` : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {!selectedCustomerId && (
+                      <p className="text-[11px] text-emerald-600 flex items-center gap-1">
+                        <span>✦</span> عميل جديد سيُحفظ تلقائياً في قائمة العملاء
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {/* Quick-fill from registered companies — dropdown */}
                 <div className="mb-4 space-y-1.5">
                   <Label className="text-xs text-muted-foreground flex items-center gap-1.5">

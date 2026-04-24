@@ -272,6 +272,12 @@ export default function ProjectDetail() {
               تقارير الأصناف
             </Link>
           </Button>
+          <Button asChild size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white">
+            <Link href={`/projects/${projectId}/customers`}>
+              <Users className="h-4 w-4 mr-2" />
+              العملاء
+            </Link>
+          </Button>
           <Button asChild size="sm" className="bg-violet-600 hover:bg-violet-700 text-white">
             <Link href={`/projects/${projectId}/employees`}>
               <Users className="h-4 w-4 mr-2" />

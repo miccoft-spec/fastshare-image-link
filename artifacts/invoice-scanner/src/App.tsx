@@ -16,6 +16,7 @@ import IssueInvoice from "@/pages/issue-invoice";
 import CorporateTax from "@/pages/corporate-tax";
 import Employees from "@/pages/employees";
 import CategoryReport from "@/pages/category-report";
+import ProjectCustomers from "@/pages/project-customers";
 import { useParams } from "wouter";
 
 function GlobalCategoryReport() {
@@ -58,6 +59,7 @@ function Router() {
         <Route path="/projects/:id/employees" component={Employees} />
         <Route path="/category-report" component={GlobalCategoryReport} />
         <Route path="/projects/:id/category-report" component={ProjectCategoryReport} />
+        <Route path="/projects/:id/customers" component={ProjectCustomers} />
         <Route component={NotFound} />
       </Switch>
     </Layout>
