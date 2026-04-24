@@ -597,7 +597,8 @@ router.get("/duplicates", async (req: Request, res: Response): Promise<void> => 
   if (projectId) conds.push(eq(invoicesTable.projectId, projectId));
   if (year) conds.push(eq(invoicesTable.year, year));
 
-  // Use Drizzle's select with raw WHERE condition for the subquery
+  // Use Drizzle's select with raw WHERE condition for the subquery.
+  // Normalize whitespace in invoice_number comparison to catch OCR-induced spacing differences.
   const rows = await db
     .select()
     .from(invoicesTable)
@@ -607,9 +608,12 @@ router.get("/duplicates", async (req: Request, res: Response): Promise<void> => 
         sql`${invoicesTable.id} != (
           SELECT MIN(o.id)
           FROM invoices o
-          WHERE o.project_id = ${invoicesTable.projectId}
+          WHERE o.invoice_number IS NOT NULL
+            AND TRIM(o.invoice_number) != ''
+            AND o.project_id = ${invoicesTable.projectId}
             AND LOWER(TRIM(o.supplier)) = LOWER(TRIM(${invoicesTable.supplier}))
-            AND LOWER(TRIM(o.invoice_number)) = LOWER(TRIM(${invoicesTable.invoiceNumber}))
+            AND LOWER(REGEXP_REPLACE(TRIM(o.invoice_number), '[[:space:]]+', '', 'g'))
+              = LOWER(REGEXP_REPLACE(TRIM(${invoicesTable.invoiceNumber}), '[[:space:]]+', '', 'g'))
             AND COALESCE(o.date, '') = COALESCE(${invoicesTable.date}, '')
             AND o.vat::numeric = ${invoicesTable.vat}::numeric
         )`
