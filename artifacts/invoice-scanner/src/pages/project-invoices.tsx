@@ -18,6 +18,10 @@ import type { Invoice } from "@workspace/api-client-react";
 
 const CURRENT_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: CURRENT_YEAR - 2019 }, (_, i) => CURRENT_YEAR - i);
+
+/** Extract the sequential number suffix from an internal number like "INV-2026-0007" → "0007" */
+const seqNum = (internalNumber: string) => internalNumber.split("-").pop() ?? "—";
+
 function subcategoryLabel(sub: string | undefined) {
   const map: Record<string, string> = {
     fuel:            "⛽ بترول",
@@ -259,7 +263,7 @@ export default function ProjectInvoices() {
                 >
                   <TableCell className="text-center py-2">
                     <span className={`inline-flex items-center justify-center w-8 h-5 rounded text-[11px] font-bold font-mono ${accent.serial}`}>
-                      {inv.serialNumber != null ? String(inv.serialNumber).padStart(4, "0") : "—"}
+                      {seqNum(inv.internalNumber)}
                     </span>
                   </TableCell>
                   <TableCell className="font-mono text-[11px] text-primary font-medium py-2">
@@ -345,7 +349,7 @@ export default function ProjectInvoices() {
                 >
                   <TableCell className="text-center">
                     <span className="inline-flex items-center justify-center w-9 h-6 rounded-md bg-slate-100 text-slate-700 text-xs font-bold font-mono tabular-nums">
-                      {inv.serialNumber != null ? String(inv.serialNumber).padStart(4, "0") : "—"}
+                      {seqNum(inv.internalNumber)}
                     </span>
                   </TableCell>
                   <TableCell className="font-mono text-xs text-primary font-medium">{inv.internalNumber}</TableCell>

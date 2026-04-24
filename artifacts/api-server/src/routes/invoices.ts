@@ -5,7 +5,7 @@ import fs from "fs";
 import path from "path";
 import { execSync } from "child_process";
 import { db, invoicesTable, invoiceItemsTable, invoiceSequencesTable } from "@workspace/db";
-import { eq, desc, sql, count, sum, and, or, inArray } from "drizzle-orm";
+import { eq, desc, asc, sql, count, sum, and, or, inArray } from "drizzle-orm";
 import {
   ListInvoicesQueryParams,
   CreateInvoiceBody,
@@ -502,7 +502,7 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
       .select()
       .from(invoicesTable)
       .where(whereClause)
-      .orderBy(desc(invoicesTable.createdAt))
+      .orderBy(asc(invoicesTable.internalNumber))
       .limit(limit)
       .offset(offset),
     db.select({ cnt: count() }).from(invoicesTable).where(whereClause),
