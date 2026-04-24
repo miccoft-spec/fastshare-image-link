@@ -86,6 +86,7 @@ export default function ProjectInvoices() {
 
       // Build a row from an invoice
       const toRow = (inv: typeof all[0]) => ({
+        "#":                      inv.serialNumber != null ? String(inv.serialNumber).padStart(4, "0") : "",
         "رقم الفاتورة":           inv.internalNumber ?? "",
         "التاريخ":                inv.date ?? "",
         "المورد / العميل":        inv.supplier ?? "",
@@ -99,7 +100,7 @@ export default function ProjectInvoices() {
       });
 
       const colWidths = [
-        { wch: 20 }, { wch: 14 }, { wch: 32 }, { wch: 12 }, { wch: 16 },
+        { wch: 8 }, { wch: 20 }, { wch: 14 }, { wch: 32 }, { wch: 12 }, { wch: 16 },
         { wch: 10 }, { wch: 14 }, { wch: 14 }, { wch: 8 }, { wch: 8 },
       ];
 
@@ -342,6 +343,7 @@ export default function ProjectInvoices() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="font-semibold w-14 text-center">#</TableHead>
                     <TableHead className="font-semibold">رقم الفاتورة</TableHead>
                     <TableHead className="font-semibold">المورد</TableHead>
                     <TableHead className="font-semibold">التاريخ</TableHead>
@@ -359,6 +361,11 @@ export default function ProjectInvoices() {
                       className="cursor-pointer hover:bg-muted/50"
                       onClick={() => setLocation(`/invoices/${inv.id}?from=/projects/${projectId}/invoices`)}
                     >
+                      <TableCell className="text-center">
+                        <span className="inline-flex items-center justify-center w-9 h-6 rounded-md bg-slate-100 text-slate-700 text-xs font-bold font-mono tabular-nums">
+                          {inv.serialNumber != null ? String(inv.serialNumber).padStart(4, "0") : "—"}
+                        </span>
+                      </TableCell>
                       <TableCell className="font-mono text-xs text-primary font-medium">
                         {inv.internalNumber}
                       </TableCell>

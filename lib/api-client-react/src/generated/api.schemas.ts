@@ -85,6 +85,7 @@ export interface Invoice {
   id: number;
   projectId?: number | null;
   internalNumber: string;
+  serialNumber?: number | null;
   supplier: string;
   trn?: string | null;
   invoiceNumber?: string | null;

@@ -69,6 +69,28 @@ async function generateInternalNumber(
 }
 
 /**
+ * Atomically increment a UNIFIED per-project/year serial counter (across all
+ * categories).  Stored in invoice_sequences with category='all'.
+ * Returns an integer — this is the serialNumber on the invoice row.
+ */
+async function generateUnifiedSerial(
+  year: number,
+  projectId?: number | null,
+  tx?: typeof db,
+): Promise<number> {
+  const pid    = projectId ?? 0;
+  const runner = tx ?? db;
+  const result = await runner.execute(sql`
+    INSERT INTO invoice_sequences (project_id, year, category, last_num)
+    VALUES (${pid}, ${year}, 'all', 1)
+    ON CONFLICT (project_id, year, category)
+    DO UPDATE SET last_num = invoice_sequences.last_num + 1
+    RETURNING last_num
+  `);
+  return (result.rows[0] as { last_num: number }).last_num;
+}
+
+/**
  * Peek at what the *next* number would be without actually reserving it.
  * Used only for the UI preview field — the real number is reserved at save time.
  */
@@ -515,12 +537,14 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
      sequence number is NOT consumed — no gaps, no duplicates. ── */
   const inserted = await db.transaction(async (tx) => {
     const internalNumber = await generateInternalNumber(year, projectId, invoiceData.category, tx);
+    const serialNumber   = await generateUnifiedSerial(year, projectId, tx);
 
     const [row] = await tx
       .insert(invoicesTable)
       .values({
         projectId,
         internalNumber,
+        serialNumber,
         supplier:        invoiceData.supplier,
         trn:             invoiceData.trn ?? null,
         invoiceNumber:   invoiceData.invoiceNumber ?? null,
@@ -667,6 +691,7 @@ function formatInvoice(invoice: typeof invoicesTable.$inferSelect) {
     id: invoice.id,
     projectId: invoice.projectId ?? null,
     internalNumber: invoice.internalNumber,
+    serialNumber: invoice.serialNumber ?? null,
     supplier: invoice.supplier,
     trn: invoice.trn ?? null,
     invoiceNumber: invoice.invoiceNumber ?? null,

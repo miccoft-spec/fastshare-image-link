@@ -26,6 +26,7 @@ export const invoicesTable = pgTable("invoices", {
   id: serial("id").primaryKey(),
   projectId: integer("project_id").references(() => projectsTable.id, { onDelete: "set null" }),
   internalNumber: text("internal_number").notNull(),
+  serialNumber: integer("serial_number"),
   supplier: text("supplier").notNull(),
   trn: text("trn"),
   invoiceNumber: text("invoice_number"),
