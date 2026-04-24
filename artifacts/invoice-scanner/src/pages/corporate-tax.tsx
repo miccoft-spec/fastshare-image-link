@@ -148,16 +148,25 @@ export default function CorporateTax() {
   const invoices = allInvoices?.invoices ?? [];
 
   // ── Aggregates ──────────────────────────────────────────────────────────────
-  const salesInvoices   = invoices.filter((i) => i.category === "sales");
-  const expenseInvoices = invoices.filter((i) => i.category === "expenses");
-  const rentInvoices    = expenseInvoices.filter((i) => i.subcategory === "rent");
+  const salesInvoices      = invoices.filter((i) => i.category === "sales");
+  const expenseInvoices    = invoices.filter((i) => i.category === "expenses");
+  const rentInvoices       = expenseInvoices.filter((i) => i.subcategory === "rent");
+
+  // Zero-VAT groups
+  const salesZeroVat       = salesInvoices.filter((i) => Number(i.vat ?? 0) === 0);
+  const expensesZeroVat    = expenseInvoices.filter((i) => Number(i.vat ?? 0) === 0);
+  const salesWithVat       = salesInvoices.filter((i) => Number(i.vat ?? 0) > 0);
+  const expensesWithVat    = expenseInvoices.filter((i) => Number(i.vat ?? 0) > 0);
+
+  const salesZeroRevenue   = salesZeroVat.reduce((s, i) => s + Number(i.total ?? 0), 0);
+  const expensesZeroTotal  = expensesZeroVat.reduce((s, i) => s + Number(i.total ?? 0), 0);
 
   const grossRevenue    = salesInvoices.reduce((s, i) => s + Number(i.total ?? 0), 0);
-  const vatCollected    = salesInvoices.reduce((s, i) => s + Number(i.vat ?? 0), 0);
+  const vatCollected    = salesWithVat.reduce((s, i) => s + Number(i.vat ?? 0), 0);
   const revenueExVat    = grossRevenue - vatCollected;
 
   const totalExpenses   = expenseInvoices.reduce((s, i) => s + Number(i.total ?? 0), 0);
-  const vatPaid         = expenseInvoices.reduce((s, i) => s + Number(i.vat ?? 0), 0);
+  const vatPaid         = expensesWithVat.reduce((s, i) => s + Number(i.vat ?? 0), 0);
   const expensesExVat   = totalExpenses - vatPaid;
 
   const rentTotal       = rentInvoices.reduce((s, i) => s + Number(i.total ?? 0), 0);
@@ -243,10 +252,12 @@ export default function CorporateTax() {
 
     const incomeRows = [
       { "البند": "الإيرادات الإجمالية (شامل الضريبة)", "المبلغ (AED)": grossRevenue },
+      { "البند": "  منها: مبيعات صفر ضريبة (" + salesZeroVat.length + " فاتورة)", "المبلغ (AED)": salesZeroRevenue },
       { "البند": "ضريبة القيمة المضافة المحصّلة", "المبلغ (AED)": vatCollected },
       { "البند": "الإيرادات صافية من الضريبة", "المبلغ (AED)": revenueExVat },
       { "البند": "──────────────────────", "المبلغ (AED)": "" },
       { "البند": "إجمالي المصاريف (شامل الضريبة)", "المبلغ (AED)": totalExpenses },
+      { "البند": "  منها: مصاريف صفر ضريبة (" + expensesZeroVat.length + " فاتورة)", "المبلغ (AED)": expensesZeroTotal },
       { "البند": "ضريبة القيمة المضافة المدفوعة", "المبلغ (AED)": vatPaid },
       { "البند": "المصاريف صافية من الضريبة", "المبلغ (AED)": expensesExVat },
       { "البند": "استهلاك الأصول الثابتة (السنة " + yearLabel + ")", "المبلغ (AED)": totalDepreciation },
@@ -323,6 +334,32 @@ export default function CorporateTax() {
     const wsManual = XLSX.utils.json_to_sheet(manualRows.length > 0 ? manualRows : [{ "#": "لا توجد مصاريف يدوية" }]);
     wsManual["!cols"] = [{ wch: 5 }, { wch: 20 }, { wch: 32 }, { wch: 10 }, { wch: 16 }];
     XLSX.utils.book_append_sheet(wb, wsManual, "المصاريف اليدوية");
+
+    // Zero-VAT Sales sheet
+    const salesZeroRows = salesZeroVat.map((inv, i) => ({
+      "#": i + 1,
+      "رقم الفاتورة": inv.invoiceNumber ?? "",
+      "المورد / العميل": inv.supplier ?? "",
+      "التاريخ": inv.date ?? "",
+      "الإجمالي (AED)": Number(inv.total ?? 0),
+      "ضريبة (AED)": 0,
+    }));
+    const wsSalesZero = XLSX.utils.json_to_sheet(salesZeroRows.length > 0 ? salesZeroRows : [{ "#": "لا توجد مبيعات صفر ضريبة" }]);
+    wsSalesZero["!cols"] = [{ wch: 5 }, { wch: 20 }, { wch: 30 }, { wch: 14 }, { wch: 16 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, wsSalesZero, "مبيعات صفر ضريبة");
+
+    // Zero-VAT Expenses sheet
+    const expensesZeroRows = expensesZeroVat.map((inv, i) => ({
+      "#": i + 1,
+      "رقم الفاتورة": inv.invoiceNumber ?? "",
+      "المورد / العميل": inv.supplier ?? "",
+      "التاريخ": inv.date ?? "",
+      "الإجمالي (AED)": Number(inv.total ?? 0),
+      "ضريبة (AED)": 0,
+    }));
+    const wsExpZero = XLSX.utils.json_to_sheet(expensesZeroRows.length > 0 ? expensesZeroRows : [{ "#": "لا توجد مصاريف صفر ضريبة" }]);
+    wsExpZero["!cols"] = [{ wch: 5 }, { wch: 20 }, { wch: 30 }, { wch: 14 }, { wch: 16 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, wsExpZero, "مصاريف صفر ضريبة");
 
     XLSX.writeFile(wb, `${companyName}_ضريبة_شركات_${yearLabel}.xlsx`);
     toast({ title: "✓ تم تصدير القوائم المالية" });
@@ -403,7 +440,13 @@ export default function CorporateTax() {
         <CardContent className="pt-0">
           <div className="space-y-0 divide-y divide-slate-100">
             <Row label="الإيرادات (صافي من الضريبة)"  value={fmt(revenueExVat)}  color="text-emerald-700" />
+            {salesZeroVat.length > 0 && (
+              <Row label={`مبيعات صفر ضريبة (${salesZeroVat.length} فاتورة)`} value={fmt(salesZeroRevenue)} color="text-sky-600" sub="مشمولة في الإيرادات — ضريبة 0%" indent />
+            )}
             <Row label="المصاريف التشغيلية (صافي)"    value={fmt(expensesExVat)} color="text-red-600" />
+            {expensesZeroVat.length > 0 && (
+              <Row label={`مصاريف صفر ضريبة (${expensesZeroVat.length} فاتورة)`} value={fmt(expensesZeroTotal)} color="text-slate-600" sub="مشمولة في المصاريف — ضريبة 0%" indent />
+            )}
             {totalManualExpenses > 0 && (
               <Row label="المصاريف اليدوية الإضافية" value={fmt(totalManualExpenses)} color="text-violet-600" />
             )}

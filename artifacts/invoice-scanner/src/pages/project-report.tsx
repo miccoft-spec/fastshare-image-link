@@ -44,8 +44,10 @@ interface YearSummary {
 interface VatReport {
   periodFrom: string;
   periodTo: string;
-  sales:     { count: number; totalExVat: number; vatAmount: number; };
-  purchases: { count: number; totalExVat: number; vatAmount: number; };
+  sales:          { count: number; totalExVat: number; vatAmount: number; };
+  purchases:      { count: number; totalExVat: number; vatAmount: number; };
+  salesZero:      { count: number; total: number; };
+  purchasesZero:  { count: number; total: number; };
   netVat: number;
   invoices: InvoiceRow[];
 }
@@ -109,19 +111,24 @@ export default function ProjectReport() {
         if (!inv.date) return false;
         return inv.date >= vatDateFrom && inv.date <= vatDateTo;
       });
-      const salesInvs     = inRange.filter((i) => i.category === "sales");
-      const purchaseInvs  = inRange.filter((i) => i.category === "expenses");
+      const salesInvs      = inRange.filter((i) => i.category === "sales");
+      const purchaseInvs   = inRange.filter((i) => i.category === "expenses");
+      const salesZeroInvs  = salesInvs.filter((i) => i.vat === 0);
+      const purchZeroInvs  = purchaseInvs.filter((i) => i.vat === 0);
       const sumVat  = (arr: InvoiceRow[]) => arr.reduce((s, i) => s + i.vat, 0);
       const sumExVat = (arr: InvoiceRow[]) => arr.reduce((s, i) => s + (i.total - i.vat), 0);
+      const sumTotal = (arr: InvoiceRow[]) => arr.reduce((s, i) => s + i.total, 0);
       const outputVat = sumVat(salesInvs);
       const inputVat  = sumVat(purchaseInvs);
       setVatReport({
-        periodFrom: vatDateFrom,
-        periodTo:   vatDateTo,
-        sales:     { count: salesInvs.length,    totalExVat: sumExVat(salesInvs),    vatAmount: outputVat },
-        purchases: { count: purchaseInvs.length, totalExVat: sumExVat(purchaseInvs), vatAmount: inputVat  },
-        netVat:    outputVat - inputVat,
-        invoices:  inRange,
+        periodFrom:     vatDateFrom,
+        periodTo:       vatDateTo,
+        sales:          { count: salesInvs.length,     totalExVat: sumExVat(salesInvs),     vatAmount: outputVat },
+        purchases:      { count: purchaseInvs.length,  totalExVat: sumExVat(purchaseInvs),  vatAmount: inputVat  },
+        salesZero:      { count: salesZeroInvs.length,  total: sumTotal(salesZeroInvs)  },
+        purchasesZero:  { count: purchZeroInvs.length,  total: sumTotal(purchZeroInvs)  },
+        netVat:         outputVat - inputVat,
+        invoices:       inRange,
       });
     } catch {
       toast({ title: "خطأ في جلب البيانات", variant: "destructive" });
@@ -140,15 +147,23 @@ export default function ProjectReport() {
       { "البند": "الفترة من",            "القيمة": vatReport.periodFrom },
       { "البند": "الفترة إلى",           "القيمة": vatReport.periodTo  },
       { "البند": "",                     "القيمة": "" },
-      { "البند": "▶ المبيعات",           "القيمة": "" },
+      { "البند": "▶ المبيعات (بضريبة)",  "القيمة": "" },
       { "البند": "عدد فواتير المبيعات",  "القيمة": vatReport.sales.count },
       { "البند": "إجمالي المبيعات (بدون ضريبة)", "القيمة": fmt(vatReport.sales.totalExVat) },
       { "البند": "ضريبة المخرجات (Output VAT)", "القيمة": fmt(vatReport.sales.vatAmount) },
       { "البند": "",                     "القيمة": "" },
-      { "البند": "▶ المشتريات",          "القيمة": "" },
+      { "البند": "▶ مبيعات صفر ضريبة",  "القيمة": "" },
+      { "البند": "عدد فواتير مبيعات صفر ضريبة", "القيمة": vatReport.salesZero.count },
+      { "البند": "إجمالي مبيعات صفر ضريبة", "القيمة": fmt(vatReport.salesZero.total) },
+      { "البند": "",                     "القيمة": "" },
+      { "البند": "▶ المشتريات (بضريبة)", "القيمة": "" },
       { "البند": "عدد فواتير المشتريات", "القيمة": vatReport.purchases.count },
       { "البند": "إجمالي المشتريات (بدون ضريبة)", "القيمة": fmt(vatReport.purchases.totalExVat) },
       { "البند": "ضريبة المدخلات (Input VAT)", "القيمة": fmt(vatReport.purchases.vatAmount) },
+      { "البند": "",                     "القيمة": "" },
+      { "البند": "▶ مصاريف صفر ضريبة",  "القيمة": "" },
+      { "البند": "عدد فواتير مصاريف صفر ضريبة", "القيمة": vatReport.purchasesZero.count },
+      { "البند": "إجمالي مصاريف صفر ضريبة", "القيمة": fmt(vatReport.purchasesZero.total) },
       { "البند": "",                     "القيمة": "" },
       { "البند": "صافي الضريبة المستحقة",  "القيمة": fmt(vatReport.netVat) },
       { "البند": vatReport.netVat >= 0 ? "مستحق الدفع للهيئة" : "مبلغ مسترد", "القيمة": fmt(Math.abs(vatReport.netVat)) },
@@ -190,19 +205,29 @@ export default function ProjectReport() {
       return ws;
     };
 
-    /* ── Sheet 2: المبيعات ── */
-    const salesInvs    = vatReport.invoices.filter((i) => i.category === "sales");
+    /* ── Sheet 2: المبيعات (بضريبة) ── */
+    const salesInvs       = vatReport.invoices.filter((i) => i.category === "sales" && i.vat > 0);
     const wsSales = makeDetailSheet(salesInvs);
     XLSX.utils.book_append_sheet(wb, wsSales, "المبيعات");
 
-    /* ── Sheet 3: المصروفات ── */
-    const expenseInvs  = vatReport.invoices.filter((i) => i.category === "expenses");
+    /* ── Sheet 3: مبيعات صفر ضريبة ── */
+    const salesZeroInvs   = vatReport.invoices.filter((i) => i.category === "sales" && i.vat === 0);
+    const wsSalesZero = makeDetailSheet(salesZeroInvs);
+    XLSX.utils.book_append_sheet(wb, wsSalesZero, "مبيعات صفر ضريبة");
+
+    /* ── Sheet 4: المصروفات (بضريبة) ── */
+    const expenseInvs     = vatReport.invoices.filter((i) => i.category === "expenses" && i.vat > 0);
     const wsExpenses = makeDetailSheet(expenseInvs);
     XLSX.utils.book_append_sheet(wb, wsExpenses, "المصروفات");
 
+    /* ── Sheet 5: مصاريف صفر ضريبة ── */
+    const expZeroInvs     = vatReport.invoices.filter((i) => i.category === "expenses" && i.vat === 0);
+    const wsExpZero = makeDetailSheet(expZeroInvs);
+    XLSX.utils.book_append_sheet(wb, wsExpZero, "مصاريف صفر ضريبة");
+
     const fileName = `${project?.name ?? "شركة"}_ضريبة_${vatReport.periodFrom}_${vatReport.periodTo}.xlsx`;
     XLSX.writeFile(wb, fileName);
-    toast({ title: "تم تصدير تقرير الضريبة", description: `${salesInvs.length} مبيعات • ${expenseInvs.length} مصروفات` });
+    toast({ title: "تم تصدير تقرير الضريبة", description: `${salesInvs.length} مبيعات • ${expenseInvs.length} مصروفات • ${salesZeroInvs.length + expZeroInvs.length} صفر ضريبة` });
   };
 
   const summaryByYear = (): YearSummary[] => {
@@ -433,7 +458,7 @@ export default function ProjectReport() {
                   </div>
                 </div>
 
-                {/* 3-column summary */}
+                {/* 3-column + zero-vat summary */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   {/* Sales */}
                   <Card className="border-emerald-200 bg-emerald-50/60">
@@ -500,6 +525,38 @@ export default function ProjectReport() {
                     </CardContent>
                   </Card>
                 </div>
+
+                {/* Zero-VAT row */}
+                {(vatReport.salesZero.count > 0 || vatReport.purchasesZero.count > 0) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {vatReport.salesZero.count > 0 && (
+                      <Card className="border-sky-200 bg-sky-50/40">
+                        <CardContent className="pt-3 pb-3 px-4 flex items-center justify-between">
+                          <div>
+                            <p className="text-xs font-semibold text-sky-700">مبيعات صفر ضريبة</p>
+                            <p className="text-xs text-muted-foreground">{vatReport.salesZero.count} فاتورة — VAT = 0%</p>
+                          </div>
+                          <p className="font-bold text-sky-700 tabular-nums text-sm" dir="ltr">
+                            {vatReport.salesZero.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AED
+                          </p>
+                        </CardContent>
+                      </Card>
+                    )}
+                    {vatReport.purchasesZero.count > 0 && (
+                      <Card className="border-slate-200 bg-slate-50/60">
+                        <CardContent className="pt-3 pb-3 px-4 flex items-center justify-between">
+                          <div>
+                            <p className="text-xs font-semibold text-slate-700">مصاريف صفر ضريبة</p>
+                            <p className="text-xs text-muted-foreground">{vatReport.purchasesZero.count} فاتورة — VAT = 0%</p>
+                          </div>
+                          <p className="font-bold text-slate-700 tabular-nums text-sm" dir="ltr">
+                            {vatReport.purchasesZero.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AED
+                          </p>
+                        </CardContent>
+                      </Card>
+                    )}
+                  </div>
+                )}
 
                 {/* Invoices detail table */}
                 {vatReport.invoices.length > 0 && (

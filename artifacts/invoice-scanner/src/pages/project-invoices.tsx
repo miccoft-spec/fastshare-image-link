@@ -201,13 +201,15 @@ export default function ProjectInvoices() {
       const knownSubs = ["fuel","purchases","maintenance","other_expenses","item","shop_expenses","rent","salaries"];
       const groups: { name: string; filter: (inv: typeof all[0]) => boolean }[] = [
         { name: "ملخص كامل", filter: () => true },
-        { name: "مبيعات", filter: (inv) => inv.category === "sales" },
+        { name: "مبيعات", filter: (inv) => inv.category === "sales" && Number(inv.vat ?? 0) > 0 },
+        { name: "مبيعات صفر ضريبة", filter: (inv) => inv.category === "sales" && Number(inv.vat ?? 0) === 0 },
         { name: "بترول", filter: (inv) => inv.category === "expenses" && inv.subcategory === "fuel" },
         { name: "مشتريات", filter: (inv) => inv.category === "expenses" && (inv.subcategory === "purchases" || inv.subcategory === "item") },
         { name: "صيانة", filter: (inv) => inv.category === "expenses" && inv.subcategory === "maintenance" },
         { name: "مصاريف-أخرى", filter: (inv) => inv.category === "expenses" && (inv.subcategory === "other_expenses" || inv.subcategory === "shop_expenses" || !knownSubs.includes(inv.subcategory as string)) },
         { name: "إيجار", filter: (inv) => inv.category === "expenses" && inv.subcategory === "rent" },
         { name: "رواتب", filter: (inv) => inv.category === "expenses" && inv.subcategory === "salaries" },
+        { name: "مصاريف صفر ضريبة", filter: (inv) => inv.category === "expenses" && Number(inv.vat ?? 0) === 0 },
       ];
 
       const wb = XLSX.utils.book_new();
