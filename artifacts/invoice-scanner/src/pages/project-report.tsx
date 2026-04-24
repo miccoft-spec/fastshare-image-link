@@ -299,35 +299,132 @@ export default function ProjectReport() {
     toast({ title: "تم تصدير Excel", description: `${invoices.length} فاتورة` });
   };
 
-  const captureAndSavePdf = async (ref: React.RefObject<HTMLDivElement | null>, filename: string) => {
-    if (!ref.current) return;
-    const canvas = await html2canvas(ref.current, { scale: 2, useCORS: true, backgroundColor: "#ffffff", scrollY: -window.scrollY });
-    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    const pageW = pdf.internal.pageSize.getWidth();
-    const pageH = pdf.internal.pageSize.getHeight();
-    const imgW = pageW;
-    const pageImgH = (pageH * canvas.width) / imgW;
-    let srcY = 0;
-    while (srcY < canvas.height) {
-      const sliceH = Math.min(pageImgH, canvas.height - srcY);
-      const sliceCanvas = document.createElement("canvas");
-      sliceCanvas.width  = canvas.width;
-      sliceCanvas.height = sliceH;
-      sliceCanvas.getContext("2d")!.drawImage(canvas, 0, srcY, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
-      if (srcY > 0) pdf.addPage();
-      pdf.addImage(sliceCanvas.toDataURL("image/png"), "PNG", 0, 0, imgW, (sliceH * imgW) / canvas.width);
-      srcY += pageImgH;
+  const renderOffscreenPdf = async (htmlContent: string, filename: string) => {
+    const container = document.createElement("div");
+    container.style.cssText = "position:fixed;left:-9999px;top:0;width:794px;font-family:'Segoe UI',Tahoma,Arial,sans-serif;direction:rtl;background:#fff;";
+    container.innerHTML = htmlContent;
+    document.body.appendChild(container);
+    try {
+      const canvas = await html2canvas(container, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
+      document.body.removeChild(container);
+      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const pageImgH = (pageH / pageW) * canvas.width;
+      let srcY = 0;
+      while (srcY < canvas.height) {
+        const sliceH = Math.min(pageImgH, canvas.height - srcY);
+        const sliceCanvas = document.createElement("canvas");
+        sliceCanvas.width = canvas.width;
+        sliceCanvas.height = sliceH;
+        sliceCanvas.getContext("2d")!.drawImage(canvas, 0, srcY, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+        if (srcY > 0) pdf.addPage();
+        pdf.addImage(sliceCanvas.toDataURL("image/png"), "PNG", 0, 0, pageW, (sliceH * pageW) / canvas.width);
+        srcY += pageImgH;
+      }
+      pdf.save(filename);
+    } catch (e) {
+      if (document.body.contains(container)) document.body.removeChild(container);
+      throw e;
     }
-    pdf.save(filename);
   };
 
   const handlePdfExport = async () => {
     if (!invoices?.length) return;
     setPdfLoading(true);
     try {
-      const yearLabel = yearFilter !== "all" ? `_${yearFilter}` : "";
-      const catLabel  = categoryFilter !== "all" ? `_${categoryLabel(categoryFilter)}` : "";
-      await captureAndSavePdf(printRef, `${project?.name ?? "تقرير"}${yearLabel}${catLabel}.pdf`);
+      const fmtN = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const summary = summaryByYear();
+      const totalVat   = grandVat();
+      const totalAmt   = grandTotal();
+      const yearLabel  = yearFilter !== "all" ? yearFilter : "كل السنوات";
+      const catLabel   = categoryFilter !== "all" ? categoryLabel(categoryFilter) : "الكل";
+
+      const summaryRows = summary.map((s) => `
+        <tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:8px 10px;font-size:12px;font-weight:600;">${s.year}</td>
+          <td style="padding:8px 10px;font-size:12px;text-align:center;">${s.count}</td>
+          <td style="padding:8px 10px;font-size:12px;color:#ea580c;text-align:left;" dir="ltr">${fmtN(s.totalVat)}</td>
+          <td style="padding:8px 10px;font-size:12px;font-weight:700;text-align:left;" dir="ltr">${fmtN(s.totalAmount)} AED</td>
+        </tr>
+      `).join("");
+
+      const invRows = invoices.slice(0, 200).map((inv) => `
+        <tr style="border-bottom:1px solid #f8fafc;">
+          <td style="padding:6px 8px;font-size:11px;font-family:monospace;color:#6366f1;">${inv.internalNumber}</td>
+          <td style="padding:6px 8px;font-size:11px;color:#64748b;">${inv.date ?? "—"}</td>
+          <td style="padding:6px 8px;font-size:11px;" dir="auto">${inv.supplier}</td>
+          <td style="padding:6px 8px;font-size:11px;color:#ea580c;text-align:left;" dir="ltr">${fmtN(inv.vat)}</td>
+          <td style="padding:6px 8px;font-size:11px;font-weight:600;text-align:left;" dir="ltr">${fmtN(inv.total)} ${inv.currency}</td>
+        </tr>
+      `).join("");
+
+      const html = `
+        <div style="background:#fff;">
+          <div style="background:linear-gradient(135deg,#6366f1,#4f46e5);padding:28px 36px;color:#fff;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+              <div>
+                <div style="font-size:20px;font-weight:800;margin-bottom:4px;">${project?.name ?? "الشركة"}</div>
+                <div style="font-size:13px;opacity:0.85;">التقرير المالي — ${catLabel} — ${yearLabel}</div>
+              </div>
+              <div style="text-align:left;font-size:12px;opacity:0.85;">
+                <div>تاريخ الإصدار</div>
+                <div style="font-weight:700;font-size:14px;">${new Date().toLocaleDateString("ar-SA")}</div>
+              </div>
+            </div>
+          </div>
+          <div style="padding:28px 36px;">
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;">
+              ${[
+                { label: "عدد الفواتير",           val: invoices.length,          unit: "", color: "#6366f1", bg: "#eef2ff" },
+                { label: "إجمالي الضريبة (VAT)",   val: fmtN(totalVat),           unit: "AED", color: "#ea580c", bg: "#fff7ed" },
+                { label: "بدون ضريبة",             val: fmtN(totalAmt - totalVat), unit: "AED", color: "#0891b2", bg: "#ecfeff" },
+                { label: "الإجمالي الكامل",         val: fmtN(totalAmt),           unit: "AED", color: "#059669", bg: "#f0fdf4" },
+              ].map(({ label, val, unit, color, bg }) => `
+                <div style="background:${bg};border-radius:10px;padding:12px;text-align:center;border:1px solid ${color}22;">
+                  <div style="font-size:10px;color:#64748b;margin-bottom:4px;">${label}</div>
+                  <div style="font-size:13px;font-weight:800;color:${color};" dir="ltr">${val}${unit ? " " + unit : ""}</div>
+                </div>
+              `).join("")}
+            </div>
+
+            <div style="font-size:13px;font-weight:700;color:#1e293b;margin-bottom:8px;border-right:3px solid #6366f1;padding-right:8px;">ملخص سنوي</div>
+            <table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;margin-bottom:24px;">
+              <thead>
+                <tr style="background:#f8fafc;">
+                  <th style="padding:9px 10px;font-size:11px;color:#64748b;text-align:right;border-bottom:2px solid #e2e8f0;">السنة</th>
+                  <th style="padding:9px 10px;font-size:11px;color:#64748b;text-align:center;border-bottom:2px solid #e2e8f0;">عدد الفواتير</th>
+                  <th style="padding:9px 10px;font-size:11px;color:#64748b;text-align:left;border-bottom:2px solid #e2e8f0;">الضريبة</th>
+                  <th style="padding:9px 10px;font-size:11px;color:#64748b;text-align:left;border-bottom:2px solid #e2e8f0;">الإجمالي</th>
+                </tr>
+              </thead>
+              <tbody>${summaryRows}</tbody>
+            </table>
+
+            <div style="font-size:13px;font-weight:700;color:#1e293b;margin-bottom:8px;border-right:3px solid #6366f1;padding-right:8px;">تفاصيل الفواتير (${Math.min(invoices.length, 200)} فاتورة)</div>
+            <table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;">
+              <thead>
+                <tr style="background:#f8fafc;">
+                  <th style="padding:8px;font-size:11px;color:#64748b;text-align:right;border-bottom:2px solid #e2e8f0;">رقم الفاتورة</th>
+                  <th style="padding:8px;font-size:11px;color:#64748b;text-align:right;border-bottom:2px solid #e2e8f0;">التاريخ</th>
+                  <th style="padding:8px;font-size:11px;color:#64748b;text-align:right;border-bottom:2px solid #e2e8f0;">المورد</th>
+                  <th style="padding:8px;font-size:11px;color:#64748b;text-align:left;border-bottom:2px solid #e2e8f0;">الضريبة</th>
+                  <th style="padding:8px;font-size:11px;color:#64748b;text-align:left;border-bottom:2px solid #e2e8f0;">الإجمالي</th>
+                </tr>
+              </thead>
+              <tbody>${invRows}</tbody>
+            </table>
+            ${invoices.length > 200 ? `<p style="font-size:11px;color:#94a3b8;margin-top:8px;text-align:center;">* يعرض أول 200 فاتورة — للحصول على الكامل استخدم تصدير Excel</p>` : ""}
+
+            <div style="margin-top:24px;padding-top:12px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;">
+              <div style="font-size:10px;color:#94a3b8;">الطريق الذهبي للمحاسبة والضريبة</div>
+              <div style="font-size:10px;color:#94a3b8;">تم الإصدار بتاريخ ${new Date().toLocaleDateString("ar-SA")}</div>
+            </div>
+          </div>
+        </div>
+      `;
+      const fileLabel = `${project?.name ?? "تقرير"}_${yearFilter !== "all" ? yearFilter : "كل_السنوات"}`;
+      await renderOffscreenPdf(html, `${fileLabel}.pdf`);
       toast({ title: "✓ تم تصدير PDF" });
     } catch {
       toast({ title: "فشل تصدير PDF", variant: "destructive" });
@@ -340,7 +437,100 @@ export default function ProjectReport() {
     if (!vatReport) return;
     setVatPdfLoading(true);
     try {
-      await captureAndSavePdf(vatReportRef, `تقرير_ضريبة_${vatReport.periodFrom}_${vatReport.periodTo}.pdf`);
+      const fmtN = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      const invRows = vatReport.invoices.slice(0, 200).map((inv) => {
+        const catColor = inv.category === "sales" ? "#059669" : inv.category === "expenses" ? "#dc2626" : "#64748b";
+        const catLabel = inv.category === "sales" ? "مبيعات" : inv.category === "expenses" ? "مصاريف" : "—";
+        return `
+          <tr style="border-bottom:1px solid #f8fafc;">
+            <td style="padding:6px 8px;font-size:11px;font-family:monospace;color:#6366f1;">${inv.internalNumber}</td>
+            <td style="padding:6px 8px;font-size:11px;color:#64748b;">${inv.date ?? "—"}</td>
+            <td style="padding:6px 8px;font-size:11px;" dir="auto">${inv.supplier}</td>
+            <td style="padding:6px 8px;font-size:11px;font-weight:600;color:${catColor};">${catLabel}</td>
+            <td style="padding:6px 8px;font-size:11px;color:#ea580c;text-align:left;" dir="ltr">${fmtN(inv.vat)}</td>
+            <td style="padding:6px 8px;font-size:11px;font-weight:600;text-align:left;" dir="ltr">${fmtN(inv.total)} ${inv.currency}</td>
+          </tr>
+        `;
+      }).join("");
+
+      const html = `
+        <div style="background:#fff;">
+          <div style="background:linear-gradient(135deg,#d97706,#b45309);padding:28px 36px;color:#fff;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+              <div>
+                <div style="font-size:20px;font-weight:800;margin-bottom:4px;">${project?.name ?? "الشركة"}</div>
+                <div style="font-size:13px;opacity:0.85;">تقرير ضريبة القيمة المضافة (VAT)</div>
+              </div>
+              <div style="text-align:left;font-size:12px;opacity:0.85;">
+                <div>تاريخ الإصدار</div>
+                <div style="font-weight:700;font-size:14px;">${new Date().toLocaleDateString("ar-SA")}</div>
+              </div>
+            </div>
+          </div>
+          <div style="padding:28px 36px;">
+            <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:14px 18px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
+              <div style="font-size:13px;font-weight:700;color:#92400e;">الفترة الضريبية</div>
+              <div style="font-size:14px;font-weight:800;color:#78350f;" dir="ltr">${vatReport.periodFrom} → ${vatReport.periodTo}</div>
+              <div style="font-size:12px;color:#a16207;">${vatReport.invoices.length} فاتورة</div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px;">
+              <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:14px;">
+                <div style="font-size:11px;font-weight:700;color:#166534;margin-bottom:8px;">المبيعات (بضريبة)</div>
+                <div style="font-size:11px;color:#64748b;">عدد الفواتير: <strong>${vatReport.sales.count}</strong></div>
+                <div style="font-size:11px;color:#64748b;">بدون ضريبة: <strong dir="ltr">${fmtN(vatReport.sales.totalExVat)}</strong></div>
+                <div style="font-size:12px;font-weight:800;color:#059669;margin-top:6px;" dir="ltr">VAT: ${fmtN(vatReport.sales.vatAmount)} AED</div>
+              </div>
+              <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:14px;">
+                <div style="font-size:11px;font-weight:700;color:#991b1b;margin-bottom:8px;">المشتريات (بضريبة)</div>
+                <div style="font-size:11px;color:#64748b;">عدد الفواتير: <strong>${vatReport.purchases.count}</strong></div>
+                <div style="font-size:11px;color:#64748b;">بدون ضريبة: <strong dir="ltr">${fmtN(vatReport.purchases.totalExVat)}</strong></div>
+                <div style="font-size:12px;font-weight:800;color:#dc2626;margin-top:6px;" dir="ltr">VAT: ${fmtN(vatReport.purchases.vatAmount)} AED</div>
+              </div>
+              <div style="background:${vatReport.netVat >= 0 ? "#fffbeb" : "#faf5ff"};border:1px solid ${vatReport.netVat >= 0 ? "#fde68a" : "#e9d5ff"};border-radius:10px;padding:14px;">
+                <div style="font-size:11px;font-weight:700;color:${vatReport.netVat >= 0 ? "#92400e" : "#6b21a8"};margin-bottom:8px;">صافي الضريبة</div>
+                <div style="font-size:11px;color:#64748b;">${vatReport.netVat >= 0 ? "مستحق الدفع للهيئة" : "مبلغ مسترد"}</div>
+                <div style="font-size:16px;font-weight:900;color:${vatReport.netVat >= 0 ? "#d97706" : "#7c3aed"};margin-top:6px;" dir="ltr">${fmtN(Math.abs(vatReport.netVat))} AED</div>
+              </div>
+            </div>
+
+            ${(vatReport.salesZero.count > 0 || vatReport.purchasesZero.count > 0) ? `
+            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-bottom:20px;">
+              <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:12px;">
+                <div style="font-size:11px;font-weight:700;color:#0369a1;margin-bottom:4px;">مبيعات صفر ضريبة</div>
+                <div style="font-size:11px;color:#64748b;">${vatReport.salesZero.count} فاتورة | <span dir="ltr">${fmtN(vatReport.salesZero.total)} AED</span></div>
+              </div>
+              <div style="background:#fdf4ff;border:1px solid #e9d5ff;border-radius:10px;padding:12px;">
+                <div style="font-size:11px;font-weight:700;color:#7e22ce;margin-bottom:4px;">مصاريف صفر ضريبة</div>
+                <div style="font-size:11px;color:#64748b;">${vatReport.purchasesZero.count} فاتورة | <span dir="ltr">${fmtN(vatReport.purchasesZero.total)} AED</span></div>
+              </div>
+            </div>` : ""}
+
+            <div style="font-size:13px;font-weight:700;color:#1e293b;margin-bottom:8px;border-right:3px solid #d97706;padding-right:8px;">تفاصيل الفواتير (${Math.min(vatReport.invoices.length, 200)} فاتورة)</div>
+            <table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;">
+              <thead>
+                <tr style="background:#fffbeb;">
+                  <th style="padding:8px;font-size:10px;color:#64748b;text-align:right;border-bottom:2px solid #fde68a;">رقم الفاتورة</th>
+                  <th style="padding:8px;font-size:10px;color:#64748b;text-align:right;border-bottom:2px solid #fde68a;">التاريخ</th>
+                  <th style="padding:8px;font-size:10px;color:#64748b;text-align:right;border-bottom:2px solid #fde68a;">المورد</th>
+                  <th style="padding:8px;font-size:10px;color:#64748b;text-align:right;border-bottom:2px solid #fde68a;">التصنيف</th>
+                  <th style="padding:8px;font-size:10px;color:#64748b;text-align:left;border-bottom:2px solid #fde68a;">الضريبة</th>
+                  <th style="padding:8px;font-size:10px;color:#64748b;text-align:left;border-bottom:2px solid #fde68a;">الإجمالي</th>
+                </tr>
+              </thead>
+              <tbody>${invRows}</tbody>
+            </table>
+            ${vatReport.invoices.length > 200 ? `<p style="font-size:11px;color:#94a3b8;margin-top:8px;text-align:center;">* يعرض أول 200 فاتورة — للكامل استخدم تصدير Excel</p>` : ""}
+
+            <div style="margin-top:24px;padding-top:12px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;">
+              <div style="font-size:10px;color:#94a3b8;">الطريق الذهبي للمحاسبة والضريبة</div>
+              <div style="font-size:10px;color:#94a3b8;">تم الإصدار بتاريخ ${new Date().toLocaleDateString("ar-SA")}</div>
+            </div>
+          </div>
+        </div>
+      `;
+      await renderOffscreenPdf(html, `تقرير_ضريبة_${vatReport.periodFrom}_${vatReport.periodTo}.pdf`);
       toast({ title: "✓ تم تصدير تقرير الضريبة PDF" });
     } catch {
       toast({ title: "فشل تصدير PDF", variant: "destructive" });
