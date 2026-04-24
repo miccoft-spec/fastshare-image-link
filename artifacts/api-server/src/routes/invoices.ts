@@ -580,6 +580,50 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
   res.status(201).json(formatInvoice(inserted));
 });
 
+/**
+ * GET /duplicates?projectId=X&year=Y
+ * Returns invoices that are duplicates (same supplier + invoiceNumber + date + vat),
+ * keeping the first occurrence (lowest id) as the original.
+ */
+router.get("/duplicates", async (req: Request, res: Response): Promise<void> => {
+  const projectId = req.query.projectId ? Number(req.query.projectId) : null;
+  const year = req.query.year ? Number(req.query.year) : null;
+
+  // Build conditions array for Drizzle ORM query
+  const conds = [
+    sql`${invoicesTable.invoiceNumber} IS NOT NULL`,
+    sql`TRIM(${invoicesTable.invoiceNumber}) != ''`,
+  ];
+  if (projectId) conds.push(eq(invoicesTable.projectId, projectId));
+  if (year) conds.push(eq(invoicesTable.year, year));
+
+  // Use Drizzle's select with raw WHERE condition for the subquery
+  const rows = await db
+    .select()
+    .from(invoicesTable)
+    .where(
+      and(
+        ...conds,
+        sql`${invoicesTable.id} != (
+          SELECT MIN(o.id)
+          FROM invoices o
+          WHERE o.project_id = ${invoicesTable.projectId}
+            AND LOWER(TRIM(o.supplier)) = LOWER(TRIM(${invoicesTable.supplier}))
+            AND LOWER(TRIM(o.invoice_number)) = LOWER(TRIM(${invoicesTable.invoiceNumber}))
+            AND COALESCE(o.date, '') = COALESCE(${invoicesTable.date}, '')
+            AND o.vat::numeric = ${invoicesTable.vat}::numeric
+        )`
+      )
+    )
+    .orderBy(
+      asc(invoicesTable.supplier),
+      asc(invoicesTable.invoiceNumber),
+      asc(invoicesTable.id)
+    );
+
+  res.json({ duplicates: rows.map(formatInvoice) });
+});
+
 router.get("/:id", async (req: Request, res: Response): Promise<void> => {
   const paramsResult = GetInvoiceParams.safeParse(req.params);
   if (!paramsResult.success) {

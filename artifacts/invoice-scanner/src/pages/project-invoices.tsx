@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2, TrendingDown, TrendingUp, Trash2, FilePlus, Search, X } from "lucide-react";
+import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2, TrendingDown, TrendingUp, Trash2, FilePlus, Search, X, AlertTriangle, ChevronDown, ChevronUp, Copy } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -55,7 +55,33 @@ export default function ProjectInvoices() {
   const [exporting, setExporting] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
   const [showExpenseDialog, setShowExpenseDialog] = useState(false);
+  const [showDuplicates, setShowDuplicates] = useState(false);
+  const [duplicates, setDuplicates] = useState<Invoice[]>([]);
+  const [duplicatesLoading, setDuplicatesLoading] = useState(false);
+  const [dupDeleteTargetId, setDupDeleteTargetId] = useState<number | null>(null);
   const LIMIT = 20;
+
+  const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
+
+  const fetchDuplicates = async () => {
+    setDuplicatesLoading(true);
+    try {
+      const params = new URLSearchParams({ projectId: String(projectId) });
+      if (yearFilter !== "all") params.set("year", yearFilter);
+      const res = await fetch(`${BASE}/api/invoices/duplicates?${params}`);
+      const json = await res.json();
+      setDuplicates(json.duplicates ?? []);
+    } catch {
+      toast({ title: "خطأ", description: "تعذّر جلب الفواتير المكررة", variant: "destructive" });
+    } finally {
+      setDuplicatesLoading(false);
+    }
+  };
+
+  const handleToggleDuplicates = () => {
+    if (!showDuplicates) fetchDuplicates();
+    setShowDuplicates((v) => !v);
+  };
 
   const queryClient = useQueryClient();
   const deleteMutation = useDeleteInvoice();
@@ -201,6 +227,21 @@ export default function ProjectInvoices() {
       onError: () => {
         toast({ title: "خطأ", description: "فشل حذف الفاتورة.", variant: "destructive" });
         setDeleteTargetId(null);
+      }
+    });
+  };
+
+  const handleDupDelete = () => {
+    if (!dupDeleteTargetId) return;
+    deleteMutation.mutate({ id: dupDeleteTargetId }, {
+      onSuccess: () => {
+        toast({ title: "تم الحذف", description: "تم حذف الفاتورة المكررة." });
+        setDuplicates((prev) => prev.filter((d) => d.id !== dupDeleteTargetId));
+        setDupDeleteTargetId(null);
+      },
+      onError: () => {
+        toast({ title: "خطأ", description: "فشل حذف الفاتورة.", variant: "destructive" });
+        setDupDeleteTargetId(null);
       }
     });
   };
@@ -572,6 +613,136 @@ export default function ProjectInvoices() {
           </CardContent>
         </Card>
       )}
+
+      {/* ── DUPLICATES SECTION ── */}
+      <div>
+        <button
+          onClick={handleToggleDuplicates}
+          className="w-full flex items-center gap-2 px-4 py-2.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 transition-colors text-amber-800 text-sm font-medium"
+        >
+          <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
+          <span>فحص الفواتير المكررة</span>
+          {showDuplicates && duplicates.length > 0 && (
+            <Badge className="bg-amber-500 text-white text-xs ml-1">{duplicates.length}</Badge>
+          )}
+          <span className="mr-auto">
+            {showDuplicates ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </span>
+        </button>
+
+        {showDuplicates && (
+          <Card className="mt-3 border-amber-200">
+            <CardHeader className="pb-2 pt-4 px-4 border-b border-amber-100 bg-amber-50/60 rounded-t-xl">
+              <CardTitle className="text-base flex items-center gap-2 text-amber-800">
+                <Copy className="h-4 w-4 text-amber-600" />
+                الفواتير المكررة
+                {!duplicatesLoading && (
+                  <span className="text-xs font-normal text-amber-600 bg-amber-100 px-2 py-0.5 rounded-full">
+                    {duplicates.length === 0 ? "لا يوجد مكررات ✓" : `${duplicates.length} فاتورة مكررة`}
+                  </span>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="mr-auto h-7 text-xs text-amber-700 hover:bg-amber-100"
+                  onClick={fetchDuplicates}
+                  disabled={duplicatesLoading}
+                >
+                  {duplicatesLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "تحديث"}
+                </Button>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {duplicatesLoading ? (
+                <div className="p-4 space-y-2">
+                  {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-9 w-full" />)}
+                </div>
+              ) : duplicates.length === 0 ? (
+                <div className="py-10 text-center text-sm text-muted-foreground">
+                  <p className="text-emerald-600 font-medium">✓ لا توجد فواتير مكررة</p>
+                  <p className="text-xs text-muted-foreground mt-1">جميع الفواتير فريدة بناءً على رقم الفاتورة والمورد والتاريخ والضريبة</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="bg-amber-50/40">
+                        <TableHead className="font-semibold">رقم الفاتورة (الداخلي)</TableHead>
+                        <TableHead className="font-semibold">رقم الفاتورة الحقيقي</TableHead>
+                        <TableHead className="font-semibold">المورد</TableHead>
+                        <TableHead className="font-semibold">التاريخ</TableHead>
+                        <TableHead className="font-semibold">الضريبة</TableHead>
+                        <TableHead className="text-right font-semibold">الإجمالي</TableHead>
+                        <TableHead className="w-24 font-semibold">إجراء</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {duplicates.map((inv) => (
+                        <TableRow
+                          key={inv.id}
+                          className="bg-amber-50/20 cursor-pointer hover:bg-amber-50/60"
+                          onClick={() => setLocation(`/invoices/${inv.id}?from=/projects/${projectId}/invoices`)}
+                        >
+                          <TableCell className="font-mono text-xs text-primary font-medium">
+                            {inv.internalNumber}
+                          </TableCell>
+                          <TableCell className="font-mono text-xs font-semibold text-amber-700">
+                            {inv.invoiceNumber || "—"}
+                          </TableCell>
+                          <TableCell className="font-medium" dir="auto">{inv.supplier}</TableCell>
+                          <TableCell className="text-muted-foreground text-xs">{inv.date || "—"}</TableCell>
+                          <TableCell className="tabular-nums text-xs">{Number(inv.vat).toFixed(2)}</TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums text-xs">
+                            {Number(inv.total).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {inv.currency}
+                          </TableCell>
+                          <TableCell onClick={(e) => e.stopPropagation()}>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              className="h-7 text-xs gap-1"
+                              onClick={() => setDupDeleteTargetId(inv.id)}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              حذف المكرر
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <div className="px-4 py-2 border-t bg-amber-50/30 text-xs text-amber-700">
+                    ⚠️ هذه الفواتير مكررة — الفاتورة الأصلية (الأقدم) محفوظة في مكانها ولن تتأثر بالحذف
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {/* Delete Dup Confirmation */}
+      <AlertDialog open={dupDeleteTargetId !== null} onOpenChange={(open) => { if (!open) setDupDeleteTargetId(null); }}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>حذف الفاتورة المكررة</AlertDialogTitle>
+            <AlertDialogDescription>
+              هل تريد حذف الفاتورة المكررة{" "}
+              <span className="font-mono font-semibold text-foreground">
+                {duplicates.find((d) => d.id === dupDeleteTargetId)?.internalNumber}
+              </span>؟
+              الفاتورة الأصلية ستبقى في مكانها.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-row-reverse gap-2 sm:justify-start">
+            <AlertDialogCancel>إلغاء</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDupDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90 gap-2" disabled={deleteMutation.isPending}>
+              {deleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              <Trash2 className="h-4 w-4" />
+              حذف المكرر
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Delete Confirmation */}
       <AlertDialog open={deleteTargetId !== null} onOpenChange={(open) => { if (!open) setDeleteTargetId(null); }}>
