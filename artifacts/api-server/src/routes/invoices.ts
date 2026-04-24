@@ -49,7 +49,7 @@ async function generateInternalNumber(
   tx?: typeof db,
 ): Promise<string> {
   const isSales = !category || category === "sales";
-  const prefix  = isSales ? "INV" : "EXP";
+  const prefix  = isSales ? "SL" : "EXP";
   const cat     = isSales ? "sales" : "expenses";
   const pid     = projectId ?? 0; // 0 = no project
   const runner  = tx ?? db;
@@ -100,7 +100,7 @@ async function peekNextNumber(
   category?: string | null,
 ): Promise<string> {
   const isSales = !category || category === "sales";
-  const prefix  = isSales ? "INV" : "EXP";
+  const prefix  = isSales ? "SL" : "EXP";
   const cat     = isSales ? "sales" : "expenses";
   const pid     = projectId ?? 0;
 
