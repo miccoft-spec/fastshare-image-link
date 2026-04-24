@@ -581,6 +581,36 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
 });
 
 /**
+ * GET /zero-vat?projectId=X&year=Y&category=expenses|sales
+ * Returns invoices where VAT = 0.
+ * Must be registered BEFORE /:id to avoid route conflict.
+ */
+router.get("/zero-vat", async (req: Request, res: Response): Promise<void> => {
+  const projectId = req.query.projectId ? Number(req.query.projectId) : null;
+  const year = req.query.year ? Number(req.query.year) : null;
+  const category = req.query.category as string | undefined;
+
+  const conds: ReturnType<typeof eq>[] = [];
+  if (projectId) conds.push(eq(invoicesTable.projectId, projectId));
+  if (year) conds.push(eq(invoicesTable.year, year));
+  if (category && (category === "expenses" || category === "sales")) {
+    conds.push(eq(invoicesTable.category, category));
+  }
+  conds.push(sql`${invoicesTable.vat}::numeric = 0` as unknown as ReturnType<typeof eq>);
+
+  const rows = await db
+    .select()
+    .from(invoicesTable)
+    .where(and(...conds))
+    .orderBy(
+      asc(invoicesTable.category),
+      asc(invoicesTable.internalNumber)
+    );
+
+  res.json({ invoices: rows.map(formatInvoice), total: rows.length });
+});
+
+/**
  * GET /duplicates?projectId=X&year=Y
  * Returns invoices that are duplicates (same supplier + invoiceNumber + date + vat),
  * keeping the first occurrence (lowest id) as the original.
