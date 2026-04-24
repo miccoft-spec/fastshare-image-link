@@ -308,8 +308,214 @@ function InvoiceDocument({ v, logo, stamp, signature, totals, lang, docType, hea
   );
 }
 
+/* ─── Number to words (English, for Form 2 amount line) ─── */
+function numberToWords(n: number, currency = "AED"): string {
+  const ones = ["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+  const tens = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+  function words(x: number): string {
+    if (x === 0) return "";
+    if (x < 20) return ones[x];
+    if (x < 100) return tens[Math.floor(x/10)] + (x%10 ? " " + ones[x%10] : "");
+    if (x < 1000) return ones[Math.floor(x/100)] + " Hundred" + (x%100 ? " " + words(x%100) : "");
+    if (x < 1000000) return words(Math.floor(x/1000)) + " Thousand" + (x%1000 ? " " + words(x%1000) : "");
+    return words(Math.floor(x/1000000)) + " Million" + (x%1000000 ? " " + words(x%1000000) : "");
+  }
+  const whole = Math.floor(n);
+  const fils = Math.round((n - whole) * 100);
+  let res = whole > 0 ? words(whole) + " " + currency : "";
+  if (fils > 0) res += (res ? " and " : "") + words(fils) + " Fils";
+  return (res || "Zero " + currency) + " Only";
+}
+
+/* ─── Form 2 — Traditional bordered invoice (Stone Beam style) ─── */
+function InvoiceDocument2({ v, logo, stamp, signature, totals }: {
+  v: Partial<FormValues>; logo: string | null; stamp: string | null; signature: string | null;
+  totals: { subtotal: number; vat: number; total: number };
+}) {
+  const currency = v.currency || "AED";
+  const items = (v.items || []) as Array<{ description: string; descriptionEn?: string; quantity: number; unitPrice: number; vatRate: number }>;
+  const docTitle = v.docType === "quotation" ? "Quotation" : v.docType === "invoice" ? "Invoice" : "Tax Invoice";
+  const B = "1px solid #000";
+  const TD = (p: React.TdHTMLAttributes<HTMLTableCellElement>) => (
+    <td {...p} style={{ border: B, padding: "5px 7px", fontSize: "12px", verticalAlign: "top", ...p.style }} />
+  );
+  const vatRate = items[0]?.vatRate ?? 5;
+  const year = v.invoiceDate ? new Date(v.invoiceDate).getFullYear() : new Date().getFullYear();
+
+  return (
+    <div style={{ fontFamily: "Arial, sans-serif", color: "#000", background: "#fff", width: "794px", minHeight: "1050px", padding: "28px 32px", boxSizing: "border-box", fontSize: "12px" }}>
+
+      {/* Title */}
+      <div style={{ textAlign: "center", fontWeight: "700", fontSize: "16px", marginBottom: "8px", textDecoration: "underline" }}>{docTitle}</div>
+
+      {/* Header row: Company info + Invoice meta */}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <tbody>
+          <tr>
+            <td style={{ border: B, padding: "10px 12px", width: "55%", verticalAlign: "top" }}>
+              <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+                {logo && <img src={logo} alt="logo" style={{ height: "64px", maxWidth: "80px", objectFit: "contain", flexShrink: 0 }} crossOrigin="anonymous" />}
+                <div>
+                  <div style={{ fontWeight: "700", fontSize: "13px", marginBottom: "3px" }}>{v.companyNameEn || v.companyName || ""}</div>
+                  {(v.companyAddress || v.companyAddressEn) && <div style={{ fontSize: "11px" }}>{v.companyAddressEn || v.companyAddress}</div>}
+                  {v.companyTrn && <div style={{ fontSize: "11px" }}>TRN : {v.companyTrn}</div>}
+                  {v.companyPhone && <div style={{ fontSize: "11px" }}>Contact : {v.companyPhone}</div>}
+                  {v.companyEmail && <div style={{ fontSize: "11px" }}>E-Mail : {v.companyEmail}</div>}
+                </div>
+              </div>
+            </td>
+            <td style={{ border: B, padding: 0, width: "45%", verticalAlign: "top" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <tbody>
+                  {([
+                    ["Invoice No.", v.invoiceNumber ? `${year} / ${v.invoiceNumber}` : ""],
+                    ["Dated", v.invoiceDate || ""],
+                    ["Mode/Terms of Payment", ""],
+                    ["Supplier's Ref.", v.notesEn || ""],
+                    ["Other Reference(s)", ""],
+                  ] as [string, string][]).map(([label, val], i) => (
+                    <tr key={i}>
+                      <td style={{ border: B, borderLeft: "none", borderTop: i === 0 ? "none" : B, padding: "5px 8px", fontSize: "11px", color: "#333", width: "50%" }}>{label}</td>
+                      <td style={{ border: B, borderRight: "none", borderTop: i === 0 ? "none" : B, padding: "5px 8px", fontSize: "12px", fontWeight: i < 2 ? "700" : "400" }}>{val}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Consignee */}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <tbody>
+          <tr>
+            <td style={{ border: B, borderTop: "none", padding: "7px 10px", width: "55%" }}>
+              <div style={{ fontSize: "10px", color: "#666", marginBottom: "2px" }}>Consignee</div>
+              <div style={{ fontWeight: "700", fontSize: "13px" }}>{v.clientNameEn || v.clientName || ""}</div>
+              {v.clientPhone && <div style={{ fontSize: "11px" }}>{v.clientPhone}</div>}
+            </td>
+            <td style={{ border: B, borderTop: "none", padding: "7px 10px", verticalAlign: "top" }}>
+              <div style={{ fontSize: "10px", color: "#666" }}>Terms of Delivery</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Buyer */}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <tbody>
+          <tr>
+            <td style={{ border: B, borderTop: "none", padding: "7px 10px" }}>
+              <div style={{ fontSize: "10px", color: "#666", marginBottom: "3px" }}>Buyer</div>
+              <div style={{ fontWeight: "700", fontSize: "13px" }}>{v.clientNameEn || v.clientName || ""}</div>
+              {v.clientPhone && <div style={{ fontSize: "11px" }}>{v.clientPhone}</div>}
+              {(v.clientAddressEn || v.clientAddress) && <div style={{ fontSize: "11px" }}>Emirate : {v.clientAddressEn || v.clientAddress}</div>}
+              <div style={{ fontSize: "11px" }}>Country : UAE</div>
+              {v.clientTrn && <div style={{ fontSize: "11px" }}>TRN : {v.clientTrn}</div>}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Items table */}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead>
+          <tr>
+            <TD style={{ textAlign: "center", fontWeight: "700", width: "38px", whiteSpace: "pre-wrap", borderTop: "none" }}>{"Sl\nNo."}</TD>
+            <TD style={{ fontWeight: "700", borderTop: "none" }}>Description of Services</TD>
+            <TD style={{ textAlign: "center", fontWeight: "700", width: "68px", borderTop: "none" }}>Quantity</TD>
+            <TD style={{ textAlign: "center", fontWeight: "700", width: "78px", borderTop: "none" }}>Rate</TD>
+            <TD style={{ textAlign: "center", fontWeight: "700", width: "38px", borderTop: "none" }}>per</TD>
+            <TD style={{ textAlign: "right", fontWeight: "700", width: "88px", borderTop: "none" }}>Amount</TD>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item, i) => {
+            const { subtotal } = calcItem(item);
+            return (
+              <tr key={i}>
+                <TD style={{ textAlign: "center" }}>{i + 1}</TD>
+                <TD>
+                  {item.description && <div>{item.description}</div>}
+                  {item.descriptionEn && item.descriptionEn !== item.description && <div>{item.descriptionEn}</div>}
+                </TD>
+                <TD style={{ textAlign: "center" }}>{item.quantity || ""}</TD>
+                <TD style={{ textAlign: "center" }}>{item.unitPrice ? fmt(item.unitPrice) : ""}</TD>
+                <TD style={{ textAlign: "center" }}>L.S</TD>
+                <TD style={{ textAlign: "right" }}>{subtotal ? <strong>{fmt(subtotal)}</strong> : ""}</TD>
+              </tr>
+            );
+          })}
+          {Array.from({ length: Math.max(0, 5 - items.length) }).map((_, i) => (
+            <tr key={`p${i}`}>
+              <TD style={{ height: "24px" }}></TD>
+              <TD></TD><TD></TD><TD></TD><TD></TD><TD></TD>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td style={{ border: B, padding: "5px 7px" }} colSpan={5}></td>
+            <td style={{ border: B, padding: "5px 7px", textAlign: "right", fontFamily: "monospace" }}>{totals.subtotal ? fmt(totals.subtotal) : ""}</td>
+          </tr>
+          <tr>
+            <td style={{ border: B, padding: "5px 7px" }} colSpan={4}></td>
+            <td style={{ border: B, padding: "5px 7px", textAlign: "right", fontSize: "11px" }}>{`Vat ${vatRate}%`}</td>
+            <td style={{ border: B, padding: "5px 7px", textAlign: "right", fontFamily: "monospace" }}>{totals.vat ? fmt(totals.vat) : ""}</td>
+          </tr>
+          <tr>
+            <td style={{ border: B, padding: "5px 7px", fontWeight: "700" }}>Total</td>
+            <td style={{ border: B, padding: "5px 7px" }} colSpan={4}></td>
+            <td style={{ border: B, padding: "5px 7px", textAlign: "right", fontWeight: "700", fontFamily: "monospace" }}>{currency} {fmt(totals.total)}</td>
+          </tr>
+        </tfoot>
+      </table>
+
+      {/* Amount in words */}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <tbody>
+          <tr>
+            <td style={{ border: B, borderTop: "none", padding: "6px 10px" }}>
+              <div style={{ fontSize: "10px", color: "#666" }}>Amount Chargeable (in words)</div>
+              <div style={{ fontWeight: "700", fontSize: "12px", marginTop: "2px" }}>
+                {currency === "AED" ? "UAE Dirham " : currency + " "}{numberToWords(totals.total, "")}
+              </div>
+            </td>
+            <td style={{ border: B, borderTop: "none", padding: "6px 10px", textAlign: "right", width: "80px", verticalAlign: "bottom" }}>
+              <div style={{ fontSize: "10px", fontStyle: "italic" }}>E. & O.E</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Remarks + Signature */}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <tbody>
+          <tr>
+            <td style={{ border: B, borderTop: "none", padding: "10px", minHeight: "110px", height: "120px", verticalAlign: "bottom" }}>
+              {v.notes && (
+                <>
+                  <div style={{ fontSize: "10px", color: "#666", fontStyle: "italic", marginBottom: "3px" }}>Remarks:</div>
+                  <div style={{ fontSize: "11px" }}>{v.notes}</div>
+                </>
+              )}
+              {!v.notes && <div style={{ fontSize: "10px", color: "#aaa", fontStyle: "italic" }}>Remarks:</div>}
+            </td>
+            <td style={{ border: B, borderTop: "none", padding: "10px", width: "220px", textAlign: "center", verticalAlign: "middle" }}>
+              {stamp && <img src={stamp} alt="stamp" style={{ height: "88px", maxWidth: "110px", objectFit: "contain", display: "inline-block" }} crossOrigin="anonymous" />}
+              {signature && <img src={signature} alt="sig" style={{ height: "48px", maxWidth: "120px", objectFit: "contain", display: "block", margin: "4px auto 0" }} crossOrigin="anonymous" />}
+              <div style={{ borderTop: "1px solid #000", marginTop: "8px", paddingTop: "3px", fontSize: "10px" }}>Authorised Signatory</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /* ─── Capture invoice to canvas (off-screen) ─── */
-async function captureInvoice(v: Partial<FormValues>, logo: string | null, stamp: string | null, signature: string | null, totals: { subtotal: number; vat: number; total: number }, headerColor?: string) {
+async function captureInvoice(v: Partial<FormValues>, logo: string | null, stamp: string | null, signature: string | null, totals: { subtotal: number; vat: number; total: number }, headerColor?: string, template?: "1" | "2") {
   const lang = (v.lang || "both") as Lang;
   const wrapper = document.createElement("div");
   wrapper.style.cssText = "position:fixed;left:-9999px;top:-9999px;z-index:-1;";
@@ -318,7 +524,11 @@ async function captureInvoice(v: Partial<FormValues>, logo: string | null, stamp
   const root = createRoot(wrapper);
   await new Promise<void>((resolve) => {
     const dt = (v.docType || "tax_invoice") as DocType;
-    root.render(<InvoiceDocument v={v} logo={logo} stamp={stamp} signature={signature} totals={totals} lang={lang} docType={dt} headerColor={headerColor} />);
+    root.render(
+      template === "2"
+        ? <InvoiceDocument2 v={v} logo={logo} stamp={stamp} signature={signature} totals={totals} />
+        : <InvoiceDocument v={v} logo={logo} stamp={stamp} signature={signature} totals={totals} lang={lang} docType={dt} headerColor={headerColor} />
+    );
     setTimeout(resolve, 400);
   });
 
@@ -350,6 +560,7 @@ export default function IssueInvoice() {
     return v ? Number(v) : null;
   })();
 
+  const [template, setTemplate] = useState<"1" | "2">("1");
   const [logo, setLogo] = useState<string | null>(null);
   const [stamp, setStamp] = useState<string | null>(null);
   const [signature, setSignature] = useState<string | null>(null);
@@ -579,7 +790,7 @@ export default function IssueInvoice() {
   const exportPDF = async () => {
     setExporting("pdf");
     try {
-      const canvas = await captureInvoice(watchedValues, logo, stamp, signature, totals, headerColor);
+      const canvas = await captureInvoice(watchedValues, logo, stamp, signature, totals, headerColor, template);
       const imgData = canvas.toDataURL("image/png");
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
       const pageW = pdf.internal.pageSize.getWidth();
@@ -613,7 +824,7 @@ export default function IssueInvoice() {
   const exportImage = async () => {
     setExporting("image");
     try {
-      const canvas = await captureInvoice(watchedValues, logo, stamp, signature, totals, headerColor);
+      const canvas = await captureInvoice(watchedValues, logo, stamp, signature, totals, headerColor, template);
       canvas.toBlob((blob) => {
         if (!blob) return;
         const a = document.createElement("a");
@@ -1291,9 +1502,28 @@ export default function IssueInvoice() {
         {/* ── Live Preview ── */}
         <div className="xl:sticky xl:top-4 xl:self-start">
           <div className="rounded-xl border shadow-sm overflow-hidden bg-white">
-            <div className="bg-muted/30 px-4 py-2 border-b flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">معاينة — {lang === "ar" ? "عربي" : lang === "en" ? "English" : "ثنائي / Bilingual"}</span>
-              <div className="flex gap-1">
+            <div className="bg-muted/30 px-4 py-2 border-b flex items-center justify-between gap-2 flex-wrap">
+              {/* Template selector */}
+              <div className="flex items-center gap-1 rounded-lg border bg-white p-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setTemplate("1")}
+                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${template === "1" ? "bg-primary text-white shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  القالب 1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTemplate("2")}
+                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${template === "2" ? "bg-primary text-white shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  القالب 2
+                </button>
+              </div>
+              <span className="text-xs text-muted-foreground hidden sm:inline">
+                {template === "1" ? (lang === "ar" ? "عربي" : lang === "en" ? "English" : "ثنائي / Bilingual") : "Traditional English"}
+              </span>
+              <div className="flex gap-1 mr-auto">
                 <Button size="sm" variant="ghost" className="h-6 gap-1 text-xs text-red-600" onClick={exportPDF} disabled={isLoading}>
                   {exporting === "pdf" ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />} PDF
                 </Button>
@@ -1307,7 +1537,10 @@ export default function IssueInvoice() {
             </div>
             <div className="overflow-auto bg-gray-100 p-4">
               <div className="mx-auto" style={{ width: "fit-content" }}>
-                <InvoiceDocument v={watchedValues} logo={logo} stamp={stamp} signature={signature} totals={totals} lang={lang} docType={docType} headerColor={headerColor} />
+                {template === "2"
+                  ? <InvoiceDocument2 v={watchedValues} logo={logo} stamp={stamp} signature={signature} totals={totals} />
+                  : <InvoiceDocument v={watchedValues} logo={logo} stamp={stamp} signature={signature} totals={totals} lang={lang} docType={docType} headerColor={headerColor} />
+                }
               </div>
             </div>
           </div>
