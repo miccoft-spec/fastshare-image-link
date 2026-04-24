@@ -109,10 +109,12 @@ function getDocTitle(docType: DocType, lang: Lang): { ar: string; en: string } {
 }
 
 /* ─── Standalone Invoice HTML for export ─── */
-function InvoiceDocument({ v, logo, stamp, signature, totals, lang, docType }: {
+function InvoiceDocument({ v, logo, stamp, signature, totals, lang, docType, headerColor }: {
   v: Partial<FormValues>; logo: string | null; stamp: string | null; signature: string | null;
   totals: { subtotal: number; vat: number; total: number }; lang: Lang; docType: DocType;
+  headerColor?: string;
 }) {
+  const hColor = headerColor || "#1e293b";
   const currency = v.currency || "AED";
   const dir = lang === "en" ? "ltr" : "rtl";
   const fontDir = lang === "en" ? "left" : "right";
@@ -157,7 +159,7 @@ function InvoiceDocument({ v, logo, stamp, signature, totals, lang, docType }: {
         /* Title side max width to prevent overflow */
         const titleMaxW = lang === "both" ? "200px" : "180px";
         return (
-          <div style={{ background: "#1e293b", color: "#fff", padding: "20px 24px", borderRadius: "10px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "20px", marginBottom: "24px" }}>
+          <div style={{ background: hColor, color: "#fff", padding: "20px 24px", borderRadius: "10px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "20px", marginBottom: "24px" }}>
             {/* Company info — inherits RTL/LTR from outer dir */}
             <div style={{ flex: "1 1 auto", minWidth: "0", overflow: "hidden" }}>
               {logo && <img src={logo} alt="logo" style={{ height: "90px", maxWidth: "120px", objectFit: "contain", marginBottom: "8px", display: "block" }} crossOrigin="anonymous" />}
@@ -217,7 +219,7 @@ function InvoiceDocument({ v, logo, stamp, signature, totals, lang, docType }: {
       {/* Items table */}
       <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "20px" }}>
         <thead>
-          <tr style={{ background: "#1e293b", color: "#fff" }}>
+          <tr style={{ background: hColor, color: "#fff" }}>
             <th style={{ padding: "10px 12px", textAlign: fontDir as "left" | "right", fontWeight: "600", fontSize: "12px", width: "40%" }}>{lbl("desc", lang)}</th>
             <th style={{ padding: "10px 8px", textAlign: "center", fontWeight: "600", fontSize: "12px", width: "10%" }}>{lbl("qty", lang)}</th>
             <th style={{ padding: "10px 8px", textAlign: "center", fontWeight: "600", fontSize: "12px", width: "16%" }}>{lbl("price", lang)}</th>
@@ -307,7 +309,7 @@ function InvoiceDocument({ v, logo, stamp, signature, totals, lang, docType }: {
 }
 
 /* ─── Capture invoice to canvas (off-screen) ─── */
-async function captureInvoice(v: Partial<FormValues>, logo: string | null, stamp: string | null, signature: string | null, totals: { subtotal: number; vat: number; total: number }) {
+async function captureInvoice(v: Partial<FormValues>, logo: string | null, stamp: string | null, signature: string | null, totals: { subtotal: number; vat: number; total: number }, headerColor?: string) {
   const lang = (v.lang || "both") as Lang;
   const wrapper = document.createElement("div");
   wrapper.style.cssText = "position:fixed;left:-9999px;top:-9999px;z-index:-1;";
@@ -316,7 +318,7 @@ async function captureInvoice(v: Partial<FormValues>, logo: string | null, stamp
   const root = createRoot(wrapper);
   await new Promise<void>((resolve) => {
     const dt = (v.docType || "tax_invoice") as DocType;
-    root.render(<InvoiceDocument v={v} logo={logo} stamp={stamp} signature={signature} totals={totals} lang={lang} docType={dt} />);
+    root.render(<InvoiceDocument v={v} logo={logo} stamp={stamp} signature={signature} totals={totals} lang={lang} docType={dt} headerColor={headerColor} />);
     setTimeout(resolve, 400);
   });
 
@@ -351,6 +353,7 @@ export default function IssueInvoice() {
   const [logo, setLogo] = useState<string | null>(null);
   const [stamp, setStamp] = useState<string | null>(null);
   const [signature, setSignature] = useState<string | null>(null);
+  const [headerColor, setHeaderColor] = useState<string>("#1e293b");
   const [saveCategory, setSaveCategory] = useState<"sales" | "expenses">("sales");
   const [expensesSubcategory, setExpensesSubcategory] = useState<string>("");
   const [exporting, setExporting] = useState<"pdf" | "image" | "word" | null>(null);
@@ -581,7 +584,7 @@ export default function IssueInvoice() {
   const exportPDF = async () => {
     setExporting("pdf");
     try {
-      const canvas = await captureInvoice(watchedValues, logo, stamp, signature, totals);
+      const canvas = await captureInvoice(watchedValues, logo, stamp, signature, totals, headerColor);
       const imgData = canvas.toDataURL("image/png");
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
       const pageW = pdf.internal.pageSize.getWidth();
@@ -615,7 +618,7 @@ export default function IssueInvoice() {
   const exportImage = async () => {
     setExporting("image");
     try {
-      const canvas = await captureInvoice(watchedValues, logo, stamp, signature, totals);
+      const canvas = await captureInvoice(watchedValues, logo, stamp, signature, totals, headerColor);
       canvas.toBlob((blob) => {
         if (!blob) return;
         const a = document.createElement("a");
@@ -897,6 +900,51 @@ export default function IssueInvoice() {
                     </div>
                   )}
                 </div>
+                {/* Header Color Picker */}
+                <div className="space-y-1.5" dir="rtl">
+                  <Label className="text-xs text-muted-foreground">لون الهيدر / Header Color</Label>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {[
+                      { color: "#1e293b", label: "أسود" },
+                      { color: "#1d4ed8", label: "أزرق" },
+                      { color: "#15803d", label: "أخضر" },
+                      { color: "#b91c1c", label: "أحمر" },
+                      { color: "#7c3aed", label: "بنفسجي" },
+                      { color: "#c2410c", label: "برتقالي" },
+                      { color: "#0e7490", label: "سماوي" },
+                      { color: "#be185d", label: "وردي" },
+                    ].map(({ color, label }) => (
+                      <button
+                        key={color}
+                        type="button"
+                        title={label}
+                        onClick={() => setHeaderColor(color)}
+                        className="w-7 h-7 rounded-full border-2 transition-all hover:scale-110 focus:outline-none"
+                        style={{
+                          background: color,
+                          borderColor: headerColor === color ? "#fff" : "transparent",
+                          boxShadow: headerColor === color ? `0 0 0 2px ${color}` : "none",
+                        }}
+                      />
+                    ))}
+                    <label className="relative cursor-pointer" title="لون مخصص">
+                      <div
+                        className="w-7 h-7 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden hover:scale-110 transition-all"
+                        style={{ background: headerColor }}
+                      >
+                        <span className="text-[9px] text-white font-bold drop-shadow">+</span>
+                      </div>
+                      <input
+                        type="color"
+                        value={headerColor}
+                        onChange={(e) => setHeaderColor(e.target.value)}
+                        className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                      />
+                    </label>
+                    <span className="text-xs text-muted-foreground font-mono">{headerColor}</span>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <FormField control={form.control} name="companyName" render={({ field }) => (
                     <FormItem>
@@ -1264,7 +1312,7 @@ export default function IssueInvoice() {
             </div>
             <div className="overflow-auto bg-gray-100 p-4">
               <div className="mx-auto" style={{ width: "fit-content" }}>
-                <InvoiceDocument v={watchedValues} logo={logo} stamp={stamp} signature={signature} totals={totals} lang={lang} docType={docType} />
+                <InvoiceDocument v={watchedValues} logo={logo} stamp={stamp} signature={signature} totals={totals} lang={lang} docType={docType} headerColor={headerColor} />
               </div>
             </div>
           </div>
