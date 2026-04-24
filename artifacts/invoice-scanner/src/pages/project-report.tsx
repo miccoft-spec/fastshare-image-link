@@ -10,11 +10,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import {
-  ArrowLeft, Download, Printer, Loader2, TrendingDown, TrendingUp,
+  ArrowLeft, Download, FileText, Loader2, TrendingDown, TrendingUp,
   Receipt, AlertCircle, Calculator, FileSpreadsheet,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import * as XLSX from "xlsx";
+import jsPDF from "jspdf";
+import html2canvas from "html2canvas";
 
 const CURRENT_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: CURRENT_YEAR - 2019 }, (_, i) => CURRENT_YEAR - i);
@@ -64,6 +66,9 @@ export default function ProjectReport() {
   const [loading, setLoading] = useState(false);
   const [invoices, setInvoices] = useState<InvoiceRow[] | null>(null);
   const [fetched, setFetched] = useState(false);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [vatPdfLoading, setVatPdfLoading] = useState(false);
+  const vatReportRef = useRef<HTMLDivElement>(null);
 
   // VAT Report state
   const today = new Date().toISOString().slice(0, 10);
@@ -294,30 +299,63 @@ export default function ProjectReport() {
     toast({ title: "تم تصدير Excel", description: `${invoices.length} فاتورة` });
   };
 
-  const handlePrint = () => {
-    window.print();
+  const captureAndSavePdf = async (ref: React.RefObject<HTMLDivElement | null>, filename: string) => {
+    if (!ref.current) return;
+    const canvas = await html2canvas(ref.current, { scale: 2, useCORS: true, backgroundColor: "#ffffff", scrollY: -window.scrollY });
+    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pageW = pdf.internal.pageSize.getWidth();
+    const pageH = pdf.internal.pageSize.getHeight();
+    const imgW = pageW;
+    const pageImgH = (pageH * canvas.width) / imgW;
+    let srcY = 0;
+    while (srcY < canvas.height) {
+      const sliceH = Math.min(pageImgH, canvas.height - srcY);
+      const sliceCanvas = document.createElement("canvas");
+      sliceCanvas.width  = canvas.width;
+      sliceCanvas.height = sliceH;
+      sliceCanvas.getContext("2d")!.drawImage(canvas, 0, srcY, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+      if (srcY > 0) pdf.addPage();
+      pdf.addImage(sliceCanvas.toDataURL("image/png"), "PNG", 0, 0, imgW, (sliceH * imgW) / canvas.width);
+      srcY += pageImgH;
+    }
+    pdf.save(filename);
+  };
+
+  const handlePdfExport = async () => {
+    if (!invoices?.length) return;
+    setPdfLoading(true);
+    try {
+      const yearLabel = yearFilter !== "all" ? `_${yearFilter}` : "";
+      const catLabel  = categoryFilter !== "all" ? `_${categoryLabel(categoryFilter)}` : "";
+      await captureAndSavePdf(printRef, `${project?.name ?? "تقرير"}${yearLabel}${catLabel}.pdf`);
+      toast({ title: "✓ تم تصدير PDF" });
+    } catch {
+      toast({ title: "فشل تصدير PDF", variant: "destructive" });
+    } finally {
+      setPdfLoading(false);
+    }
+  };
+
+  const handleVatPdfExport = async () => {
+    if (!vatReport) return;
+    setVatPdfLoading(true);
+    try {
+      await captureAndSavePdf(vatReportRef, `تقرير_ضريبة_${vatReport.periodFrom}_${vatReport.periodTo}.pdf`);
+      toast({ title: "✓ تم تصدير تقرير الضريبة PDF" });
+    } catch {
+      toast({ title: "فشل تصدير PDF", variant: "destructive" });
+    } finally {
+      setVatPdfLoading(false);
+    }
   };
 
   const summary = summaryByYear();
 
   return (
     <>
-      {/* Print Styles */}
-      <style>{`
-        @media print {
-          body > * { display: none !important; }
-          #print-report { display: block !important; }
-          #print-report .no-print { display: none !important; }
-          @page { margin: 1.5cm; }
-        }
-        @media screen {
-          #print-report { display: block; }
-        }
-      `}</style>
-
-      <div id="print-report" className="space-y-6 max-w-5xl mx-auto pb-10">
+      <div className="space-y-6 max-w-5xl mx-auto pb-10">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 no-print">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <Button
               variant="ghost"
@@ -334,7 +372,7 @@ export default function ProjectReport() {
         </div>
 
         {/* Filters + Generate */}
-        <Card className="no-print">
+        <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-base">إعدادات التقرير</CardTitle>
             <CardDescription>اختر السنة والتصنيف ثم اضغط "إنشاء التقرير"</CardDescription>
@@ -394,7 +432,7 @@ export default function ProjectReport() {
         </Card>
 
         {/* ── VAT Report Card ─────────────────────────────────────────────── */}
-        <Card className="no-print border-2 border-amber-200 bg-amber-50/30">
+        <Card className="border-2 border-amber-200 bg-amber-50/30">
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center gap-2 text-amber-800">
               <Calculator className="h-4 w-4" />
@@ -437,7 +475,7 @@ export default function ProjectReport() {
 
             {/* VAT Report Results */}
             {vatReport && (
-              <div className="space-y-4 pt-2" dir="rtl">
+              <div ref={vatReportRef} className="space-y-4 pt-2" dir="rtl">
                 <Separator />
 
                 {/* Export button row */}
@@ -447,9 +485,9 @@ export default function ProjectReport() {
                     <span className="mr-3 text-muted-foreground font-normal">({vatReport.invoices.length} فاتورة)</span>
                   </p>
                   <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50">
-                      <Printer className="h-3.5 w-3.5" />
-                      طباعة
+                    <Button variant="outline" size="sm" onClick={handleVatPdfExport} disabled={vatPdfLoading} className="gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50">
+                      {vatPdfLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+                      تصدير PDF
                     </Button>
                     <Button size="sm" onClick={exportVatExcel} className="gap-1.5 bg-amber-600 hover:bg-amber-700 text-white">
                       <FileSpreadsheet className="h-3.5 w-3.5" />
@@ -608,20 +646,8 @@ export default function ProjectReport() {
         {/* Report Content */}
         {fetched && invoices && (
           <div ref={printRef} className="space-y-6">
-            {/* Print header */}
-            <div className="hidden print:block text-center mb-6">
-              <h2 className="text-2xl font-bold">{project?.name}</h2>
-              <p className="text-muted-foreground">
-                التقرير المالي{yearFilter !== "all" ? ` — سنة ${yearFilter}` : ""}
-                {categoryFilter !== "all" ? ` — ${categoryLabel(categoryFilter)}` : ""}
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                تاريخ الطباعة: {new Date().toLocaleDateString("ar-SA")}
-              </p>
-            </div>
-
             {/* Export Buttons */}
-            <div className="flex items-center justify-between no-print">
+            <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className="text-sm px-3 py-1">
                   {invoices.length} فاتورة
@@ -636,9 +662,9 @@ export default function ProjectReport() {
                 )}
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" onClick={handlePrint} className="gap-1.5">
-                  <Printer className="h-3.5 w-3.5" />
-                  طباعة / PDF
+                <Button variant="outline" size="sm" onClick={handlePdfExport} disabled={pdfLoading || !invoices.length} className="gap-1.5">
+                  {pdfLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+                  تصدير PDF
                 </Button>
                 <Button size="sm" onClick={handleExcelExport} disabled={!invoices.length} className="gap-1.5">
                   <Download className="h-3.5 w-3.5" />
