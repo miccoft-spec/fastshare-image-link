@@ -51,10 +51,10 @@ const lbl = (key: string, lang: Lang) => LABELS[key]?.[lang] ?? key;
 
 /* ─── Schema ─── */
 const itemSchema = z.object({
-  description: z.string().min(1, "مطلوب"),
+  description: z.string().optional().default(""),
   descriptionEn: z.string().optional(),
-  quantity: z.coerce.number().min(0.001),
-  unitPrice: z.coerce.number().min(0),
+  quantity: z.coerce.number().min(0).default(0),
+  unitPrice: z.coerce.number().min(0).default(0),
   vatRate: z.coerce.number().min(0).max(100).default(5),
 });
 
@@ -68,26 +68,26 @@ type DocType = typeof DOC_TYPES[number]["value"];
 const formSchema = z.object({
   docType: z.enum(["tax_invoice", "invoice", "quotation"]).default("tax_invoice"),
   lang: z.enum(["ar", "en", "both"]).default("both"),
-  companyName: z.string().min(1, "مطلوب"),
+  companyName: z.string().optional().default(""),
   companyNameEn: z.string().optional(),
   companyTrn: z.string().optional(),
   companyAddress: z.string().optional(),
   companyAddressEn: z.string().optional(),
   companyPhone: z.string().optional(),
   companyEmail: z.string().optional(),
-  invoiceNumber: z.string().min(1, "مطلوب"),
-  invoiceDate: z.string().min(1, "مطلوب"),
+  invoiceNumber: z.string().optional().default(""),
+  invoiceDate: z.string().optional().default(""),
   dueDate: z.string().optional(),
   currency: z.string().default("AED"),
   notes: z.string().optional(),
   notesEn: z.string().optional(),
-  clientName: z.string().min(1, "مطلوب"),
+  clientName: z.string().optional().default(""),
   clientNameEn: z.string().optional(),
   clientTrn: z.string().optional(),
   clientAddress: z.string().optional(),
   clientAddressEn: z.string().optional(),
   clientPhone: z.string().optional(),
-  items: z.array(itemSchema).min(1),
+  items: z.array(itemSchema).default([]),
 });
 type FormValues = z.infer<typeof formSchema>;
 
@@ -431,11 +431,6 @@ export default function IssueInvoice() {
 
   /* ── Save invoice to DB ── */
   const handleSaveToDB = async () => {
-    const valid = await form.trigger();
-    if (!valid) {
-      toast({ title: "تحقق من البيانات", description: "أكمل الحقول المطلوبة أولاً.", variant: "destructive" });
-      return;
-    }
     const v = form.getValues();
     const year = new Date(v.invoiceDate || today).getFullYear();
 
