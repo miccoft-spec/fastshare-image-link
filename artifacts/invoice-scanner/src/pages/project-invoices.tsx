@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2, TrendingDown, TrendingUp, Trash2, FilePlus, Search, X, AlertTriangle, ChevronDown, ChevronUp, Copy, Ban } from "lucide-react";
+import { ArrowLeft, ShoppingBag, List, ChevronLeft, ChevronRight, Download, Loader2, TrendingDown, TrendingUp, Trash2, FilePlus, Search, X, AlertTriangle, ChevronDown, ChevronUp, Copy } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -47,6 +47,8 @@ export default function ProjectInvoices() {
   const [page, setPage] = useState(1);
   const [salesPage, setSalesPage] = useState(1);
   const [expensesPage, setExpensesPage] = useState(1);
+  const [salesZeroPage, setSalesZeroPage] = useState(1);
+  const [expensesZeroPage, setExpensesZeroPage] = useState(1);
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [yearFilter, setYearFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -59,9 +61,6 @@ export default function ProjectInvoices() {
   const [duplicates, setDuplicates] = useState<Invoice[]>([]);
   const [duplicatesLoading, setDuplicatesLoading] = useState(false);
   const [dupDeleteTargetId, setDupDeleteTargetId] = useState<number | null>(null);
-  const [showZeroVat, setShowZeroVat] = useState(false);
-  const [zeroVatInvoices, setZeroVatInvoices] = useState<Invoice[]>([]);
-  const [zeroVatLoading, setZeroVatLoading] = useState(false);
   const LIMIT = 20;
 
   const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
@@ -84,27 +83,6 @@ export default function ProjectInvoices() {
   const handleToggleDuplicates = () => {
     if (!showDuplicates) fetchDuplicates();
     setShowDuplicates((v) => !v);
-  };
-
-  const fetchZeroVat = async () => {
-    setZeroVatLoading(true);
-    try {
-      const params = new URLSearchParams({ projectId: String(projectId) });
-      if (yearFilter !== "all") params.set("year", yearFilter);
-      if (categoryFilter !== "all") params.set("category", categoryFilter);
-      const res = await fetch(`${BASE}/api/invoices/zero-vat?${params}`);
-      const json = await res.json();
-      setZeroVatInvoices(json.invoices ?? []);
-    } catch {
-      toast({ title: "خطأ", description: "تعذّر جلب الفواتير غير الضريبية", variant: "destructive" });
-    } finally {
-      setZeroVatLoading(false);
-    }
-  };
-
-  const handleToggleZeroVat = () => {
-    if (!showZeroVat) fetchZeroVat();
-    setShowZeroVat((v) => !v);
   };
 
   const queryClient = useQueryClient();
@@ -138,14 +116,16 @@ export default function ProjectInvoices() {
     { query: { queryKey: getListInvoicesQueryKey(queryParams), staleTime: 0, enabled: !isAllMode } }
   );
 
-  // ── Split queries: sales + expenses (used only in all-mode)
+  // ── Split queries: sales + expenses (used only in all-mode), VAT > 0 only
   const salesParams = {
     projectId, page: salesPage, limit: LIMIT, category: "sales" as const,
+    vatFilter: "nonzero" as const,
     ...(selectedYear !== undefined && { year: selectedYear }),
     ...(selectedType !== undefined && { type: selectedType }),
   };
   const expensesParams = {
     projectId, page: expensesPage, limit: LIMIT, category: "expenses" as const,
+    vatFilter: "nonzero" as const,
     ...(selectedYear !== undefined && { year: selectedYear }),
     ...(selectedType !== undefined && { type: selectedType }),
   };
@@ -158,9 +138,31 @@ export default function ProjectInvoices() {
     { query: { queryKey: getListInvoicesQueryKey(expensesParams), staleTime: 0, enabled: isAllMode } }
   );
 
+  // ── Zero-VAT split queries (VAT = 0 only)
+  const salesZeroParams = {
+    projectId, page: salesZeroPage, limit: LIMIT, category: "sales" as const,
+    vatFilter: "zero" as const,
+    ...(selectedYear !== undefined && { year: selectedYear }),
+  };
+  const expensesZeroParams = {
+    projectId, page: expensesZeroPage, limit: LIMIT, category: "expenses" as const,
+    vatFilter: "zero" as const,
+    ...(selectedYear !== undefined && { year: selectedYear }),
+  };
+  const { data: salesZeroData, isLoading: salesZeroLoading } = useListInvoices(
+    salesZeroParams,
+    { query: { queryKey: getListInvoicesQueryKey(salesZeroParams), staleTime: 0, enabled: isAllMode } }
+  );
+  const { data: expensesZeroData, isLoading: expensesZeroLoading } = useListInvoices(
+    expensesZeroParams,
+    { query: { queryKey: getListInvoicesQueryKey(expensesZeroParams), staleTime: 0, enabled: isAllMode } }
+  );
+
   const totalPages = data ? Math.ceil(data.total / LIMIT) : 1;
   const salesTotalPages = salesData ? Math.ceil(salesData.total / LIMIT) : 1;
   const expensesTotalPages = expensesData ? Math.ceil(expensesData.total / LIMIT) : 1;
+  const salesZeroTotalPages = salesZeroData ? Math.ceil(salesZeroData.total / LIMIT) : 1;
+  const expensesZeroTotalPages = expensesZeroData ? Math.ceil(expensesZeroData.total / LIMIT) : 1;
 
   // ── Excel export
   const handleExport = async () => {
@@ -246,6 +248,8 @@ export default function ProjectInvoices() {
         queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey(queryParams) });
         queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey(salesParams) });
         queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey(expensesParams) });
+        queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey(salesZeroParams) });
+        queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey(expensesZeroParams) });
         setDeleteTargetId(null);
       },
       onError: () => {
@@ -291,11 +295,15 @@ export default function ProjectInvoices() {
     page: number;
     totalPages: number;
     onPageChange: (p: number) => void;
-    accentColor: "emerald" | "orange";
+    accentColor: "emerald" | "orange" | "sky" | "slate";
   }) => {
-    const accent = accentColor === "emerald"
-      ? { badge: "border-emerald-300 bg-emerald-50 text-emerald-700", serial: "bg-emerald-50 text-emerald-700" }
-      : { badge: "border-orange-300 bg-orange-50 text-orange-700", serial: "bg-orange-50 text-orange-700" };
+    const accentMap = {
+      emerald: { badge: "border-emerald-300 bg-emerald-50 text-emerald-700", serial: "bg-emerald-50 text-emerald-700" },
+      orange:  { badge: "border-orange-300 bg-orange-50 text-orange-700",   serial: "bg-orange-50 text-orange-700" },
+      sky:     { badge: "border-sky-300 bg-sky-50 text-sky-700",             serial: "bg-sky-50 text-sky-700" },
+      slate:   { badge: "border-slate-300 bg-slate-50 text-slate-600",       serial: "bg-slate-100 text-slate-600" },
+    };
+    const accent = accentMap[accentColor];
 
     if (loading) return (
       <div className="p-4 space-y-2">
@@ -621,7 +629,74 @@ export default function ProjectInvoices() {
           </Card>
 
         </div>
-      ) : (
+      ) : null}
+
+      {/* ── ZERO-VAT SPLIT VIEW (always shown in all-mode, below main cards) ── */}
+      {isAllMode && (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+
+          {/* مبيعات — صفر ضريبة */}
+          {(salesZeroData?.total ?? 0) > 0 || salesZeroLoading ? (
+            <Card className="border-sky-200">
+              <CardHeader className="pb-2 pt-4 px-4 border-b border-sky-100 bg-sky-50/60 rounded-t-xl">
+                <CardTitle className="text-base flex items-center gap-2 text-sky-800">
+                  <TrendingUp className="h-4 w-4 text-sky-500" />
+                  مبيعات — صفر ضريبة
+                  {salesZeroData && (
+                    <span className="text-xs font-normal text-sky-600 bg-sky-100 px-2 py-0.5 rounded-full">
+                      {salesZeroData.total} فاتورة
+                    </span>
+                  )}
+                  <Badge variant="outline" className="text-[10px] border-sky-300 text-sky-600 mr-auto">VAT = 0</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <InvoiceTable
+                  invoices={salesZeroData?.invoices ?? []}
+                  loading={salesZeroLoading}
+                  emptyText="لا توجد فواتير مبيعات صفر ضريبة"
+                  page={salesZeroPage}
+                  totalPages={salesZeroTotalPages}
+                  onPageChange={setSalesZeroPage}
+                  accentColor="sky"
+                />
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {/* مشتريات — صفر ضريبة */}
+          {(expensesZeroData?.total ?? 0) > 0 || expensesZeroLoading ? (
+            <Card className="border-slate-300">
+              <CardHeader className="pb-2 pt-4 px-4 border-b border-slate-200 bg-slate-50/60 rounded-t-xl">
+                <CardTitle className="text-base flex items-center gap-2 text-slate-700">
+                  <TrendingDown className="h-4 w-4 text-slate-500" />
+                  مشتريات — صفر ضريبة
+                  {expensesZeroData && (
+                    <span className="text-xs font-normal text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
+                      {expensesZeroData.total} فاتورة
+                    </span>
+                  )}
+                  <Badge variant="outline" className="text-[10px] border-slate-400 text-slate-600 mr-auto">VAT = 0</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <InvoiceTable
+                  invoices={expensesZeroData?.invoices ?? []}
+                  loading={expensesZeroLoading}
+                  emptyText="لا توجد مشتريات صفر ضريبة"
+                  page={expensesZeroPage}
+                  totalPages={expensesZeroTotalPages}
+                  onPageChange={setExpensesZeroPage}
+                  accentColor="slate"
+                />
+              </CardContent>
+            </Card>
+          ) : null}
+
+        </div>
+      )}
+
+      {!isAllMode && (
         /* ── SINGLE TABLE VIEW (filtered or searching) ── */
         <Card>
           <CardHeader className="pb-3">
@@ -637,101 +712,6 @@ export default function ProjectInvoices() {
           </CardContent>
         </Card>
       )}
-
-      {/* ── ZERO VAT SECTION ── */}
-      <div>
-        <button
-          onClick={handleToggleZeroVat}
-          className="w-full flex items-center gap-2 px-4 py-2.5 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 transition-colors text-blue-800 text-sm font-medium"
-        >
-          <Ban className="h-4 w-4 text-blue-500 shrink-0" />
-          <span>الفواتير غير الضريبية (VAT = 0)</span>
-          {showZeroVat && zeroVatInvoices.length > 0 && (
-            <Badge className="bg-blue-500 text-white text-xs ml-1">{zeroVatInvoices.length}</Badge>
-          )}
-          <span className="mr-auto">
-            {showZeroVat ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </span>
-        </button>
-
-        {showZeroVat && (
-          <Card className="mt-3 border-blue-200">
-            <CardHeader className="pb-2 pt-4 px-4 border-b border-blue-100 bg-blue-50/60 rounded-t-xl">
-              <CardTitle className="text-base flex items-center gap-2 text-blue-800">
-                <Ban className="h-4 w-4 text-blue-600" />
-                الفواتير غير الضريبية
-                {!zeroVatLoading && (
-                  <span className="text-xs font-normal text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full">
-                    {zeroVatInvoices.length === 0 ? "لا يوجد ✓" : `${zeroVatInvoices.length} فاتورة`}
-                  </span>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="mr-auto h-7 text-xs text-blue-700 hover:bg-blue-100"
-                  onClick={fetchZeroVat}
-                  disabled={zeroVatLoading}
-                >
-                  {zeroVatLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "تحديث"}
-                </Button>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              {zeroVatLoading ? (
-                <div className="p-4 space-y-2">
-                  {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-9 w-full" />)}
-                </div>
-              ) : zeroVatInvoices.length === 0 ? (
-                <div className="py-10 text-center text-sm text-muted-foreground">
-                  <p className="text-emerald-600 font-medium">✓ جميع الفواتير تحتوي على ضريبة</p>
-                  <p className="text-xs text-muted-foreground mt-1">لا توجد فواتير بقيمة ضريبة صفر</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-blue-50/40">
-                        <TableHead className="font-semibold">رقم الفاتورة</TableHead>
-                        <TableHead className="font-semibold">التصنيف</TableHead>
-                        <TableHead className="font-semibold">المورد / العميل</TableHead>
-                        <TableHead className="font-semibold">التاريخ</TableHead>
-                        <TableHead className="text-right font-semibold">الإجمالي</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {zeroVatInvoices.map((inv) => (
-                        <TableRow
-                          key={inv.id}
-                          className="bg-blue-50/10 cursor-pointer hover:bg-blue-50/40"
-                          onClick={() => setLocation(`/invoices/${inv.id}?from=/projects/${projectId}/invoices`)}
-                        >
-                          <TableCell className="font-mono text-xs text-primary font-medium">
-                            {inv.internalNumber}
-                          </TableCell>
-                          <TableCell>
-                            {inv.category === "sales"
-                              ? <Badge className="text-xs bg-emerald-100 text-emerald-700 border-emerald-300" variant="outline">مبيعات</Badge>
-                              : <Badge className="text-xs bg-orange-100 text-orange-700 border-orange-300" variant="outline">مشتريات</Badge>
-                            }
-                          </TableCell>
-                          <TableCell className="font-medium max-w-[180px] truncate" dir="auto">{inv.supplier}</TableCell>
-                          <TableCell className="text-muted-foreground text-xs">{inv.date || "—"}</TableCell>
-                          <TableCell className="text-right font-semibold tabular-nums text-xs">
-                            {Number(inv.total).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {inv.currency}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                  <div className="px-4 py-2 border-t bg-blue-50/30 text-xs text-blue-700">
-                    ℹ️ هذه الفواتير ليس عليها ضريبة قيمة مضافة (VAT = 0) — تأكد من صحة البيانات أو أن الفاتورة معفاة فعلاً
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-      </div>
 
       {/* ── DUPLICATES SECTION ── */}
       <div>

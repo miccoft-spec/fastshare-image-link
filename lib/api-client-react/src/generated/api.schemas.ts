@@ -284,6 +284,7 @@ export type ListInvoicesParams = {
   category?: ListInvoicesCategory;
   subcategory?: ListInvoicesSubcategory;
   q?: string;
+  vatFilter?: "zero" | "nonzero";
   page?: number;
   limit?: number;
 };

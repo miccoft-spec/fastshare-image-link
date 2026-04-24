@@ -441,7 +441,7 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  const { projectId, year, type, category, subcategory, q, page = 1, limit = 20 } = queryResult.data;
+  const { projectId, year, type, category, subcategory, q, vatFilter, page = 1, limit = 20 } = queryResult.data;
 
   const conditions = [];
   if (projectId) conditions.push(eq(invoicesTable.projectId, projectId));
@@ -449,6 +449,8 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
   if (type) conditions.push(eq(invoicesTable.type, type as "shop" | "itemized"));
   if (category) conditions.push(eq(invoicesTable.category, category));
   if (subcategory) conditions.push(eq(invoicesTable.subcategory, subcategory));
+  if (vatFilter === "zero") conditions.push(sql`${invoicesTable.vat}::numeric = 0`);
+  if (vatFilter === "nonzero") conditions.push(sql`${invoicesTable.vat}::numeric != 0`);
   if (q && q.trim()) {
     const term = `%${q.trim()}%`;
     const qLower = q.trim().toLowerCase();

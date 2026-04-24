@@ -155,6 +155,7 @@ export const ListInvoicesQueryParams = zod.object({
     .enum(["rent", "salaries", "shop_expenses", "item", "fuel", "purchases", "maintenance", "electricity", "other_expenses"])
     .optional(),
   q: zod.string().optional(),
+  vatFilter: zod.enum(["zero", "nonzero"]).optional(),
   page: zod.coerce.number().default(listInvoicesQueryPageDefault),
   limit: zod.coerce.number().default(listInvoicesQueryLimitDefault),
 });
