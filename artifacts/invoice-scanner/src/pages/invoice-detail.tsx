@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { useLocation, useParams } from "wouter";
+import { useLocation, useParams, useSearch } from "wouter";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -61,6 +61,8 @@ export default function InvoiceDetail() {
   const params = useParams();
   const id = parseInt(params.id || "0", 10);
   const [, setLocation] = useLocation();
+  const searchStr = useSearch();
+  const backUrl = new URLSearchParams(searchStr).get("from") || "/invoices";
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
@@ -151,7 +153,7 @@ export default function InvoiceDetail() {
     deleteMutation.mutate({ id }, {
       onSuccess: () => {
         toast({ title: "Invoice Deleted", description: "The invoice has been removed." });
-        setLocation("/invoices");
+        setLocation(backUrl);
       },
       onError: (error) => {
         toast({ title: "Error", description: (error as { error?: string })?.error || "Failed to delete invoice.", variant: "destructive" });
@@ -176,7 +178,7 @@ export default function InvoiceDetail() {
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <h2 className="text-2xl font-semibold mb-2">Invoice Not Found</h2>
         <p className="text-muted-foreground mb-6">The invoice you are looking for does not exist or has been deleted.</p>
-        <Button onClick={() => setLocation("/invoices")}>Back to Invoices</Button>
+        <Button onClick={() => setLocation(backUrl)}>Back to Invoices</Button>
       </div>
     );
   }
@@ -186,7 +188,7 @@ export default function InvoiceDetail() {
       {/* Header Actions */}
       <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => setLocation("/invoices")} className="shrink-0">
+          <Button variant="ghost" size="icon" onClick={() => setLocation(backUrl)} className="shrink-0">
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div className="flex flex-col">

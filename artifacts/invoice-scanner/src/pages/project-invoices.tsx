@@ -357,7 +357,7 @@ export default function ProjectInvoices() {
                     <TableRow
                       key={inv.id}
                       className="cursor-pointer hover:bg-muted/50"
-                      onClick={() => setLocation(`/invoices/${inv.id}`)}
+                      onClick={() => setLocation(`/invoices/${inv.id}?from=/projects/${projectId}/invoices`)}
                     >
                       <TableCell className="font-mono text-xs text-primary font-medium">
                         {inv.internalNumber}
