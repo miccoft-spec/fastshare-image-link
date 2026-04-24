@@ -41,7 +41,7 @@ const formSchema = z.object({
   type: z.enum(["shop", "itemized"]),
   year: z.coerce.number().int().min(1900).max(2100),
   category: z.enum(["expenses", "sales"]).nullable().optional(),
-  subcategory: z.enum(["rent", "salaries", "shop_expenses", "item", "fuel", "purchases", "maintenance", "electricity", "other_expenses"]).nullable().optional(),
+  subcategory: z.enum(["rent", "salaries", "shop_expenses", "item", "fuel", "purchases", "maintenance", "electricity", "government", "other_expenses"]).nullable().optional(),
   items: z.array(invoiceItemSchema).optional(),
 });
 
@@ -610,6 +610,7 @@ export default function Analyze() {
                   { value: "purchases",      label: "🛒 مشتريات عامة" },
                   { value: "maintenance",    label: "🔧 صيانة" },
                   { value: "electricity",    label: "💡 كهرباء" },
+                  { value: "government",     label: "🏛️ حكومي" },
                   { value: "other_expenses", label: "📋 مصاريف أخرى" },
                 ];
 

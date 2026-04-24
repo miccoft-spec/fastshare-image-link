@@ -512,6 +512,7 @@ export default function ProjectDetail() {
                       { value: "purchases",      label: "🛒 مشتريات عامة" },
                       { value: "maintenance",    label: "🔧 صيانة" },
                       { value: "electricity",    label: "💡 كهرباء" },
+                      { value: "government",     label: "🏛️ حكومي" },
                       { value: "other_expenses", label: "📋 مصاريف أخرى" },
                     ].map((s) => (
                       <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>

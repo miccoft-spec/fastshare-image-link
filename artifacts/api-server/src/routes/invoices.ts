@@ -441,6 +441,7 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
       "صيانة": "maintenance", "maintenance": "maintenance",
       "أصناف": "item", "اصناف": "item", "item": "item",
       "كهرباء": "electricity", "الكهرباء": "electricity", "electricity": "electricity",
+      "حكومي": "government", "حكومية": "government", "government": "government", "رسوم": "government",
       "مصاريف أخرى": "other_expenses", "أخرى": "other_expenses",
     };
     const categoryMap: Record<string, string> = {

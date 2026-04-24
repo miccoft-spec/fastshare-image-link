@@ -82,6 +82,7 @@ const SUBCATEGORY_LABELS: Record<string, string> = {
   fuel: "بترول ووقود",
   maintenance: "صيانة",
   electricity: "كهرباء",
+  government: "حكومي",
   purchases: "مشتريات عامة",
   other_expenses: "مصاريف أخرى",
 };
