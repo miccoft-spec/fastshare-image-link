@@ -81,6 +81,23 @@ router.delete("/payroll/:txId", async (req: Request, res: Response) => {
   res.json({ success: true });
 });
 
+// PUT /api/employees/payroll/:txId
+router.put("/payroll/:txId", async (req: Request, res: Response) => {
+  const txId = Number(req.params.txId);
+  const { type, amount, description, date, month, year } = req.body;
+  const update: Record<string, unknown> = {};
+  if (type        !== undefined) update.type        = String(type);
+  if (amount      !== undefined) update.amount      = String(Number(amount));
+  if (description !== undefined) update.description = description ?? null;
+  if (date        !== undefined) update.date        = date ?? null;
+  if (month       !== undefined) update.month       = month ? Number(month) : null;
+  if (year        !== undefined) update.year        = year  ? Number(year)  : null;
+
+  const [tx] = await db.update(payrollTransactionsTable).set(update).where(eq(payrollTransactionsTable.id, txId)).returning();
+  if (!tx) return res.status(404).json({ error: "Not found" });
+  res.json(tx);
+});
+
 router.delete("/:id", async (req: Request, res: Response) => {
   const id = Number(req.params.id);
   await db.delete(employeesTable).where(eq(employeesTable.id, id));

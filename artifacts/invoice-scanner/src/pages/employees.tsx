@@ -79,6 +79,7 @@ export default function Employees() {
   const [editEmp, setEditEmp]           = useState<Employee | null>(null);
   const [deleteEmpId, setDeleteEmpId]   = useState<number | null>(null);
   const [showAddTx, setShowAddTx]       = useState(false);
+  const [editTx, setEditTx]             = useState<PayrollTx | null>(null);
   const [deleteTxId, setDeleteTxId]     = useState<number | null>(null);
 
   // Forms
@@ -162,6 +163,16 @@ export default function Employees() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: payrollQueryKey }); qc.invalidateQueries({ queryKey: empQueryKey }); toast({ title: "تم الحذف" }); setDeleteTxId(null); },
   });
 
+  const updateTxMut = useMutation({
+    mutationFn: async ({ id, body }: { id: number; body: object }) => {
+      const r = await fetch(`${BASE}/api/employees/payroll/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (!r.ok) throw new Error(await r.text());
+      return r.json();
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: payrollQueryKey }); qc.invalidateQueries({ queryKey: empQueryKey }); toast({ title: "✓ تم تحديث الحركة" }); setEditTx(null); },
+    onError: () => toast({ title: "فشل التحديث", variant: "destructive" }),
+  });
+
   // Fill edit form when editEmp changes
   useEffect(() => {
     if (editEmp) {
@@ -172,12 +183,26 @@ export default function Employees() {
     }
   }, [editEmp]);
 
-  // Prefill salary amount
+  // Prefill salary amount when opening add dialog
   useEffect(() => {
     if (showAddTx && txForm.type === "salary" && selectedEmp) {
       setTxForm((f) => ({ ...f, amount: selectedEmp.baseSalary }));
     }
   }, [showAddTx, txForm.type, selectedEmp]);
+
+  // Fill txForm when editTx changes
+  useEffect(() => {
+    if (editTx) {
+      setTxForm({
+        type: editTx.type,
+        amount: editTx.amount,
+        description: editTx.description ?? "",
+        date: editTx.date ?? today,
+        month: editTx.month ? String(editTx.month) : "all",
+        year: editTx.year ? String(editTx.year) : String(CURRENT_YEAR),
+      });
+    }
+  }, [editTx]);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
@@ -194,12 +219,17 @@ export default function Employees() {
 
   const handleSaveTx = () => {
     if (!txForm.amount || parseFloat(txForm.amount) <= 0) { toast({ title: "أدخل مبلغاً صحيحاً", variant: "destructive" }); return; }
-    createTxMut.mutate({
+    const body = {
       projectId, type: txForm.type, amount: parseFloat(txForm.amount),
       description: txForm.description || null, date: txForm.date || null,
       month: txForm.month !== "all" ? parseInt(txForm.month) : null,
       year: parseInt(txForm.year),
-    });
+    };
+    if (editTx) {
+      updateTxMut.mutate({ id: editTx.id, body });
+    } else {
+      createTxMut.mutate(body);
+    }
   };
 
   const handleExport = () => {
@@ -410,9 +440,14 @@ export default function Employees() {
                                 {["advance","deduction"].includes(tx.type) ? "-" : "+"}{fmt(Number(tx.amount), selectedEmp.currency)}
                               </TableCell>
                               <TableCell>
-                                <Button size="icon" variant="ghost" className="h-7 w-7 text-red-400 hover:text-red-600" onClick={() => setDeleteTxId(tx.id)}>
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
+                                <div className="flex items-center gap-0.5">
+                                  <Button size="icon" variant="ghost" className="h-7 w-7 text-slate-400 hover:text-violet-600" onClick={() => setEditTx(tx)}>
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button size="icon" variant="ghost" className="h-7 w-7 text-red-400 hover:text-red-600" onClick={() => setDeleteTxId(tx.id)}>
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                </div>
                               </TableCell>
                             </TableRow>
                           );
@@ -516,11 +551,11 @@ export default function Employees() {
       </Dialog>
 
       {/* ── Add Transaction Dialog ─────────────────────────────────────────── */}
-      <Dialog open={showAddTx} onOpenChange={(o) => { if (!o) { setShowAddTx(false); setTxForm(emptyTxForm); } }}>
+      <Dialog open={showAddTx || !!editTx} onOpenChange={(o) => { if (!o) { setShowAddTx(false); setEditTx(null); setTxForm(emptyTxForm); } }}>
         <DialogContent className="sm:max-w-sm" dir="rtl">
           <DialogHeader>
-            <DialogTitle>إضافة حركة — {selectedEmp?.name}</DialogTitle>
-            <DialogDescription>سجّل راتب، سلفة، حسم، أو دفعة</DialogDescription>
+            <DialogTitle>{editTx ? "تعديل الحركة" : "إضافة حركة"} — {selectedEmp?.name}</DialogTitle>
+            <DialogDescription>{editTx ? "عدّل بيانات الحركة ثم احفظ" : "سجّل راتب، سلفة، حسم، أو دفعة"}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             {/* Type buttons */}
@@ -565,9 +600,10 @@ export default function Employees() {
             </div>
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => { setShowAddTx(false); setTxForm(emptyTxForm); }}>إلغاء</Button>
-            <Button onClick={handleSaveTx} disabled={createTxMut.isPending} className="bg-violet-600 hover:bg-violet-700 text-white gap-1">
-              {createTxMut.isPending && <Loader2 className="h-4 w-4 animate-spin" />}تسجيل
+            <Button variant="outline" onClick={() => { setShowAddTx(false); setEditTx(null); setTxForm(emptyTxForm); }}>إلغاء</Button>
+            <Button onClick={handleSaveTx} disabled={createTxMut.isPending || updateTxMut.isPending} className="bg-violet-600 hover:bg-violet-700 text-white gap-1">
+              {(createTxMut.isPending || updateTxMut.isPending) && <Loader2 className="h-4 w-4 animate-spin" />}
+              {editTx ? "حفظ التعديلات" : "تسجيل"}
             </Button>
           </DialogFooter>
         </DialogContent>
