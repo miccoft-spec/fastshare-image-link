@@ -1,0 +1,780 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: Invoice Scanner API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: projects
+    description: Project management
+  - name: invoices
+    description: Invoice management
+  - name: invoice-items
+    description: Invoice item management
+
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /projects:
+    get:
+      operationId: listProjects
+      tags: [projects]
+      summary: List all projects
+      responses:
+        "200":
+          description: List of projects
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectListResponse"
+
+    post:
+      operationId: createProject
+      tags: [projects]
+      summary: Create a new project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectBody"
+      responses:
+        "201":
+          description: Project created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /projects/{id}:
+    get:
+      operationId: getProject
+      tags: [projects]
+      summary: Get a project by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Project details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    put:
+      operationId: updateProject
+      tags: [projects]
+      summary: Update a project
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProjectBody"
+      responses:
+        "200":
+          description: Project updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      operationId: deleteProject
+      tags: [projects]
+      summary: Delete a project
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Project deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /projects/{id}/stats:
+    get:
+      operationId: getProjectStats
+      tags: [projects]
+      summary: Get statistics for a project
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Project statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceStats"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /invoices/analyze:
+    post:
+      operationId: analyzeInvoice
+      tags: [invoices]
+      summary: Upload and analyze invoice using OCR + AI
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+                - file
+      responses:
+        "200":
+          description: Invoice analyzed successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyzedInvoice"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /invoices:
+    get:
+      operationId: listInvoices
+      tags: [invoices]
+      summary: List all invoices
+      parameters:
+        - name: projectId
+          in: query
+          schema:
+            type: integer
+        - name: year
+          in: query
+          schema:
+            type: integer
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [shop, itemized]
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [expenses, sales]
+        - name: subcategory
+          in: query
+          schema:
+            type: string
+            enum: [rent, salaries, shop_expenses, item]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: List of invoices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceListResponse"
+
+    post:
+      operationId: createInvoice
+      tags: [invoices]
+      summary: Save a confirmed invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInvoiceBody"
+      responses:
+        "201":
+          description: Invoice created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /invoices/stats:
+    get:
+      operationId: getInvoiceStats
+      tags: [invoices]
+      summary: Get invoice statistics
+      parameters:
+        - name: year
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Invoice statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceStats"
+
+  /invoices/{id}:
+    get:
+      operationId: getInvoice
+      tags: [invoices]
+      summary: Get invoice by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Invoice details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceWithItems"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    put:
+      operationId: updateInvoice
+      tags: [invoices]
+      summary: Update an invoice
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateInvoiceBody"
+      responses:
+        "200":
+          description: Invoice updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      operationId: deleteInvoice
+      tags: [invoices]
+      summary: Delete an invoice
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Invoice deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /invoices/years:
+    get:
+      operationId: getInvoiceYears
+      tags: [invoices]
+      summary: Get distinct years that have invoices
+      responses:
+        "200":
+          description: List of years
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  years:
+                    type: array
+                    items:
+                      type: integer
+                required:
+                  - years
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    InvoiceItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        invoiceId:
+          type: integer
+        itemName:
+          type: string
+        quantity:
+          type: number
+        price:
+          type: number
+        vat:
+          type: number
+      required:
+        - id
+        - invoiceId
+        - itemName
+        - quantity
+        - price
+        - vat
+
+    Project:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        color:
+          type: string
+        createdAt:
+          type: string
+        invoiceCount:
+          type: integer
+        totalAmount:
+          type: number
+      required:
+        - id
+        - name
+        - color
+        - createdAt
+        - invoiceCount
+        - totalAmount
+
+    ProjectListResponse:
+      type: object
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/Project"
+      required:
+        - projects
+
+    CreateProjectBody:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        color:
+          type: string
+      required:
+        - name
+
+    UpdateProjectBody:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        color:
+          type: string
+
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: integer
+        projectId:
+          type: integer
+          nullable: true
+        internalNumber:
+          type: string
+        supplier:
+          type: string
+        trn:
+          type: string
+          nullable: true
+        invoiceNumber:
+          type: string
+          nullable: true
+        date:
+          type: string
+          nullable: true
+        total:
+          type: number
+        vat:
+          type: number
+        currency:
+          type: string
+        type:
+          type: string
+          enum: [shop, itemized]
+        year:
+          type: integer
+        category:
+          type: string
+          enum: [expenses, sales]
+          nullable: true
+        subcategory:
+          type: string
+          enum: [rent, salaries, shop_expenses, item]
+          nullable: true
+        confidenceScore:
+          type: number
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - internalNumber
+        - supplier
+        - total
+        - vat
+        - currency
+        - type
+        - year
+        - createdAt
+
+    InvoiceWithItems:
+      allOf:
+        - $ref: "#/components/schemas/Invoice"
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/InvoiceItem"
+          required:
+            - items
+
+    AnalyzedInvoiceItem:
+      type: object
+      properties:
+        itemName:
+          type: string
+        quantity:
+          type: number
+        price:
+          type: number
+        vat:
+          type: number
+      required:
+        - itemName
+        - quantity
+        - price
+        - vat
+
+    AnalyzedInvoice:
+      type: object
+      properties:
+        supplier:
+          type: string
+        trn:
+          type: string
+          nullable: true
+        invoiceNumber:
+          type: string
+          nullable: true
+        date:
+          type: string
+          nullable: true
+        total:
+          type: number
+        vat:
+          type: number
+        currency:
+          type: string
+        type:
+          type: string
+          enum: [shop, itemized]
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyzedInvoiceItem"
+        confidenceScore:
+          type: number
+        rawText:
+          type: string
+        validationNotes:
+          type: array
+          items:
+            type: string
+          nullable: true
+        vatRate:
+          type: number
+          nullable: true
+      required:
+        - supplier
+        - total
+        - vat
+        - currency
+        - type
+        - items
+        - confidenceScore
+        - rawText
+
+    CreateInvoiceItemBody:
+      type: object
+      properties:
+        itemName:
+          type: string
+        quantity:
+          type: number
+        price:
+          type: number
+        vat:
+          type: number
+      required:
+        - itemName
+        - quantity
+        - price
+        - vat
+
+    CreateInvoiceBody:
+      type: object
+      properties:
+        projectId:
+          type: integer
+          nullable: true
+        supplier:
+          type: string
+        trn:
+          type: string
+          nullable: true
+        invoiceNumber:
+          type: string
+          nullable: true
+        date:
+          type: string
+          nullable: true
+        total:
+          type: number
+        vat:
+          type: number
+        currency:
+          type: string
+        type:
+          type: string
+          enum: [shop, itemized]
+        year:
+          type: integer
+        category:
+          type: string
+          enum: [expenses, sales]
+          nullable: true
+        subcategory:
+          type: string
+          enum: [rent, salaries, shop_expenses, item]
+          nullable: true
+        confidenceScore:
+          type: number
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateInvoiceItemBody"
+      required:
+        - supplier
+        - total
+        - vat
+        - currency
+        - type
+        - year
+        - items
+
+    UpdateInvoiceBody:
+      type: object
+      properties:
+        supplier:
+          type: string
+        trn:
+          type: string
+          nullable: true
+        invoiceNumber:
+          type: string
+          nullable: true
+        date:
+          type: string
+          nullable: true
+        total:
+          type: number
+        vat:
+          type: number
+        currency:
+          type: string
+        type:
+          type: string
+          enum: [shop, itemized]
+        category:
+          type: string
+          enum: [expenses, sales]
+          nullable: true
+        subcategory:
+          type: string
+          enum: [rent, salaries, shop_expenses, item]
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateInvoiceItemBody"
+
+    InvoiceListResponse:
+      type: object
+      properties:
+        invoices:
+          type: array
+          items:
+            $ref: "#/components/schemas/Invoice"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+      required:
+        - invoices
+        - total
+        - page
+        - limit
+
+    InvoiceStats:
+      type: object
+      properties:
+        totalInvoices:
+          type: integer
+        shopInvoices:
+          type: integer
+        itemizedInvoices:
+          type: integer
+        totalAmount:
+          type: number
+        totalVat:
+          type: number
+        byYear:
+          type: array
+          items:
+            type: object
+            properties:
+              year:
+                type: integer
+              count:
+                type: integer
+              totalAmount:
+                type: number
+            required:
+              - year
+              - count
+              - totalAmount
+      required:
+        - totalInvoices
+        - shopInvoices
+        - itemizedInvoices
+        - totalAmount
+        - totalVat
+        - byYear
